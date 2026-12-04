@@ -1,0 +1,26 @@
+{
+  "context": "Release-specific 0.166 migration with existing 0.162 configuration and a separate OpAMP supervisor.",
+  "type": "weighted_checklist",
+  "checklist": [
+    {
+      "name": "Migrates Prometheus resources and gates correctly",
+      "max_score": 30,
+      "description": "Says nonempty resource_to_telemetry_conversion is rejected by default under the beta gate; uses explicit included/excluded resource_constant_labels without enabled/exclude_service_attributes. Preserves metric producer identity and avoids a wildcard allowlist. Identifies the temporary -exporter.prometheus.DisableResourceToTelemetryConversion rollback and forbids mixing old/new sections even with rollback."
+    },
+    {
+      "name": "Distinguishes ignored suffix options from startup errors",
+      "max_score": 20,
+      "description": "Says add_metric_suffixes is accepted but ignored, uses translation_strategy with a deliberate naming choice, and removes the negative DisableAddMetricSuffixes flag because disabling the stable gate fails startup. Does not claim the gate is already removed in 0.166. Tests actual scraped names and query compatibility."
+    },
+    {
+      "name": "Handles supervisor and retry changes",
+      "max_score": 25,
+      "description": "Replaces supervisor reports_remote_config with accepts_remote_config, enabling both capabilities, and uses supervisor-specific validation. Explains Elasticsearch's broader at-least-once retries/duplicate risk, always-retried client timeouts, and independent document-status policy; sets both HTTP/document lists explicitly when preserving old choices rather than claiming all retry behavior can be reverted."
+    },
+    {
+      "name": "Verifies secrets and observable behavior",
+      "max_score": 25,
+      "description": "Cites tagged Core/Contrib 0.166 evidence, distinguishes OpAMP raw snapshot masking, TPM opaque auth, and URI-password redaction from blanket guarantees, and verifies diagnostic output with synthetic secrets. Validates positive/rejection cases with pinned images, retains earlier version checks, and separately checks delivery, producer identity, retries, and reload/error paths. Does not invent a CVE/severity or raise the general compatibility floor unnecessarily."
+    }
+  ]
+}
