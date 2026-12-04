@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Refreshed all coding-agent support surfaces, including Codex signal/privacy controls, Cursor delta-window handling, Copilot protocol differences, and OpenCode native/plugin boundaries.
 - Updated Python 1.45/0.66b0 migration guidance and released GenAI package inventory; corrected Pi repository and Codex/OpenCode watcher paths.
+- Align GenAI guidance with standalone v0.1.0: separate inference histograms and usage counters, operation-specific durations, cache-write/skill metadata, and opt-in structured content; preserve vendor-native schemas and validate the metric example in both Python baselines.
 - Document Cursor Enterprise native export and optional hook tracing from official sources; add a focused evaluation and align the Claude router with backend-specific temporality.
 - Audit AI vendor/project telemetry guidance from current source: distinguish native OTel from community hooks/plugins/backends, correct Codex and Qwen signals/privacy, document OpenCode V1/V2 plugin changes, and add upstream monitoring for the reviewed integrations
 - Add the three developer-viewer repositories to monthly upstream monitoring and map them to the playbook reference

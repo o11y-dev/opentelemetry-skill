@@ -15,7 +15,7 @@
     {
       "name": "Preserves unknown usage and content boundaries",
       "max_score": 25,
-      "description": "Does not fabricate zero token usage, attach token usage to tools, double-count subtotals, or capture content/exception messages by default."
+      "description": "Does not fabricate zero span token usage, attach token usage to tools, double-count subtotals, or capture content/exception messages by default. Distinguishes unknown span usage from the v0.1.0 operation-histogram zero convention if metrics are discussed."
     },
     {
       "name": "Avoids duplicate instrumentation",
