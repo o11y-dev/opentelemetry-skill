@@ -1,39 +1,73 @@
-name: daily-upstream-digest
+name: upstream-maintenance-queue
 
-# Daily digest of the highest-churn repos (semantic-conventions,
-# opentelemetry-collector-contrib). Membership lives in
-# .github/scripts/repos.json; the skill-to-upstream mapping lives in
-# .github/upstream-map.yaml.
-
+# One coordinator selects due daily/weekly/monthly sources from committed state.
+# Missed or superseded runs are caught up on the next invocation.
 on:
   schedule:
-    - cron: '17 06 * * *'   # 06:17 UTC daily
+    - cron: '17 06 * * *'
   workflow_dispatch:
+    inputs:
+      frequency:
+        description: Source cadence to collect (due catches up all overdue sources)
+        type: choice
+        options: [due, daily, weekly, monthly]
+        default: due
+      preview:
+        description: Collect evidence and upload a preview without publishing
+        type: boolean
+        default: true
+      reset_baseline:
+        description: Optional owner/repo whose unavailable Git baseline should be explicitly reset
+        type: string
+        default: ''
 
 permissions:
   contents: read
   issues: write
 
 concurrency:
-  group: daily-upstream
+  group: upstream-maintenance-queue
   cancel-in-progress: false
 
 jobs:
   digest:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      DIGEST_BOT_LOGIN: github-actions[bot]
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Build digest
+      - name: Collect evidence and build review preview
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/build-digest.mjs daily
+          FREQUENCY: ${{ inputs.frequency || 'due' }}
+          PREVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.preview }}
+          RESET_BASELINE: ${{ inputs.reset_baseline }}
+        shell: bash
+        run: |
+          args=("$FREQUENCY")
+          if [[ "$PREVIEW" == 'true' ]]; then args+=(--preview); fi
+          if [[ -n "$RESET_BASELINE" ]]; then args+=(--reset-baseline "$RESET_BASELINE"); fi
+          node .github/scripts/build-digest.mjs "${args[@]}"
 
-      - name: Create or update digest issue
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/create-or-update-digest-issue.mjs "Daily upstream digest" ./digest.md upstream-digest,daily
+      - name: Publish shared review queue
+        if: github.event_name != 'workflow_dispatch' || !inputs.preview
+        run: node .github/scripts/create-or-update-digest-issue.mjs ./digest.json
+
+      - name: Save complete collected evidence and preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-digest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            digest.json
+            digest.md
+          if-no-files-found: warn
+          retention-days: 30
