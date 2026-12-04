@@ -71,6 +71,7 @@ Digests separate official project/vendor repositories from community integration
 `.github/workflows/validate.yml` runs on a subset of paths for pushes and PRs (it may not run on every push/PR):
 
 - Upstream feed parsing, topic filtering, and configured source coverage are tested with Node's built-in test runner
+- The documented JavaScript SDK 3.x bootstrap runs with pinned packages on Node 22.15.0 in a separate job, checking async/HTTP parentage and shutdown export with an in-memory exporter
 - Python telemetry examples run against baseline and upgrade versions in separate virtual environments
 - Documented Collector examples are validated against the supported Collector versions
 - `SKILL.md` has required frontmatter (`name`, `description`)

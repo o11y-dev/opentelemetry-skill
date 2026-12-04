@@ -104,29 +104,80 @@ opentelemetry-instrument \
 
 **Next**: Once your Python application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
-#### Node.js (Auto-Instrumentation SDK)
+#### Node.js (SDK 3.x, HTTP instrumentation)
+
+This CommonJS example targets SDK **3.1.1**, API **1.10.0**, and core
+instrumentation/exporters **0.301.1**, on **Node >=22.15.0**. Install a coherent
+generation; contrib framework instrumentors have independent versions and must
+be checked separately. See the [migration checklist](javascript-otel3-readiness.md)
+for configuration and API changes.
+
+```bash
+npm install --save-exact @opentelemetry/api@1.10.0 @opentelemetry/sdk-trace@3.1.1 @opentelemetry/core@3.1.1 @opentelemetry/context-async-hooks@3.1.1 @opentelemetry/resources@3.1.1 @opentelemetry/instrumentation@0.301.1 @opentelemetry/instrumentation-http@0.301.1 @opentelemetry/exporter-trace-otlp-grpc@0.301.1
+```
 
 ```javascript
-// tracing.js - Load BEFORE app code
-const { NodeTracerProvider } = require('@opentelemetry/sdk-trace-node');
+// tracing.cjs - One SDK owner; initialize BEFORE loading application modules.
+const { context, propagation, trace } = require('@opentelemetry/api');
+const { TracerProvider, BatchSpanProcessor } = require('@opentelemetry/sdk-trace');
+const { AsyncLocalStorageContextManager } = require('@opentelemetry/context-async-hooks');
+const { CompositePropagator, W3CTraceContextPropagator, W3CBaggagePropagator } = require('@opentelemetry/core');
+const { defaultResource, resourceFromAttributes } = require('@opentelemetry/resources');
+const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-grpc');
 const { registerInstrumentations } = require('@opentelemetry/instrumentation');
 const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http');
-const { ExpressInstrumentation } = require('@opentelemetry/instrumentation-express');
 
-const provider = new NodeTracerProvider();
-provider.register();
+function createTracing({ exporter = new OTLPTraceExporter() } = {}) {
+  const contextManager = new AsyncLocalStorageContextManager().enable();
+  const provider = new TracerProvider({
+    resource: defaultResource().merge(resourceFromAttributes({
+      'service.name': process.env.OTEL_SERVICE_NAME || 'myapp',
+    })),
+    spanProcessors: [new BatchSpanProcessor({ exporter })],
+  });
+  trace.setGlobalTracerProvider(provider);
+  context.setGlobalContextManager(contextManager);
+  propagation.setGlobalPropagator(new CompositePropagator({
+    propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+  }));
+  const unregister = registerInstrumentations({
+    tracerProvider: provider,
+    instrumentations: [new HttpInstrumentation()],
+  });
+  return {
+    provider,
+    async shutdown() {
+      unregister();
+      try { await provider.shutdown(); }
+      finally { contextManager.disable(); }
+    },
+  };
+}
+module.exports = { createTracing };
+```
 
-registerInstrumentations({
-  instrumentations: [
-    new HttpInstrumentation(),
-    new ExpressInstrumentation(),
-  ],
-});
+Save this bootstrap as `register.cjs` and preload it before the application:
+
+```javascript
+const { createTracing } = require('./tracing.cjs');
+module.exports = createTracing();
 ```
 
 ```bash
-node -r ./tracing.js app.js
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 node -r ./register.cjs app.js
 ```
+
+During graceful shutdown, drain application work and await
+`require('./register.cjs').shutdown()` before exiting. The default exporter uses
+OTLP gRPC; verify backend delivery independently. This low-level provider does
+not read the old sampler/span-limit/`OTEL_BSP_*` environment fallbacks; set
+explicit options or choose the versioned Node SDK for environment-driven setup.
+ESM applications must also verify loader/patching requirements before adopting
+this CommonJS preload pattern.
+
+**Legacy SDK 2.x:** `NodeTracerProvider` from `sdk-trace-node` and `.register()`
+belong to the older setup. Retain API 1.9.x with SDK 2.x; do not combine it with
+the 3.x package list or API 1.10.0.
 
 **Next**: Once your Node.js application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
