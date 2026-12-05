@@ -8,7 +8,7 @@ Use this document for version-sensitive guidance that changes more frequently th
 - **Core Semantic Conventions**: v1.40.0+
 - **GenAI Semantic Conventions**: guidance targets standalone [v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0) (core conventions v1.45.0). Definitions remain **Development**, with no stable release floor. Verify instrumentor support; preserve vendor-native legacy schemas. See the [metric/content migration notes](instrumentation.md#genai-semantic-conventions).
 - **Kubernetes**: native restartable sidecars are enabled by default from v1.29; ordinary multi-container Pods are a separate pattern
-- **OpenTelemetry JS 3.0**: see the [readiness checklist](javascript-otel3-readiness.md); verify stable release status and the final migration guide before upgrading
+- **OpenTelemetry JS SDK 3.x**: released target SDK **3.1.1**, API **1.10.0**, experimental core packages **0.301.1**, Node **>=22.15.0** for SDK packages. SDK 2.x retains API 1.9.x. See the [migration checklist](javascript-otel3-readiness.md) for independent package requirements and version-specific initialization.
 - **Go SDK**: v1.24.0+
 - **Python SDK**: v1.41.0+ for unchanged examples; the new event/GenAI examples target v1.44.0 (instrumentation release train 0.65b0). See [Python guidance](python-instrumentation.md).
 - **Collector 0.160 examples**: selective Prometheus `resource_constant_labels` requires v0.160.0; custom builds require Go 1.26. The general canonical-ID floor remains v0.153.0. See the [0.162 upgrade checks](collector.md#collector-0162-upgrade-checks) when crossing that release.

@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Document Cursor Enterprise native export and optional hook tracing from official sources; add a focused evaluation and align the Claude router with backend-specific temporality.
 - Audit AI vendor/project telemetry guidance from current source: distinguish native OTel from community hooks/plugins/backends, correct Codex and Qwen signals/privacy, document OpenCode V1/V2 plugin changes, and add upstream monitoring for the reviewed integrations
 - Add the three developer-viewer repositories to monthly upstream monitoring and map them to the playbook reference
+- Replace tentative JavaScript 3.x readiness notes with released SDK 3.1.1/API 1.10.0 guidance, a complete OTLP/context bootstrap, and an isolated Node 22.15.0 smoke check for async/HTTP parentage and shutdown export.
 - Replace upstream digest issue updates to overwrite issue body snapshots (instead of appending) while preserving idempotent no-op reruns on exact body matches
 - Update GenAI guidance for the separate conventions repository, provider-versus-agent identity, histogram token usage, current content attributes, and execute-tool span naming
 - Refresh AI-agent telemetry guidance from current upstream documentation: Claude Code beta traces, Google-agent telemetry verification, Copilot namespace migration, and Codex mode-specific verification

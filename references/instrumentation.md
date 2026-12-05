@@ -104,29 +104,11 @@ opentelemetry-instrument \
 
 **Next**: Once your Python application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
-#### Node.js (Auto-Instrumentation SDK)
+#### Node.js (SDK 3.x, HTTP instrumentation)
 
-```javascript
-// tracing.js - Load BEFORE app code
-const { NodeTracerProvider } = require('@opentelemetry/sdk-trace-node');
-const { registerInstrumentations } = require('@opentelemetry/instrumentation');
-const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http');
-const { ExpressInstrumentation } = require('@opentelemetry/instrumentation-express');
-
-const provider = new NodeTracerProvider();
-provider.register();
-
-registerInstrumentations({
-  instrumentations: [
-    new HttpInstrumentation(),
-    new ExpressInstrumentation(),
-  ],
-});
-```
-
-```bash
-node -r ./tracing.js app.js
-```
+Use the [JavaScript SDK 3.x initialization guide](javascript-otel3-readiness.md#commonjs-initialization)
+for versioned packages, a complete OTLP bootstrap, context propagation, and
+shutdown. It also covers SDK 2.x compatibility and migration requirements.
 
 **Next**: Once your Node.js application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
