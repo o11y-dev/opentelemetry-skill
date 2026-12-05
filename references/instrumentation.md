@@ -322,7 +322,7 @@ with tracer.start_as_current_span(f"chat {model}", kind=SpanKind.CLIENT) as span
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `gen_ai.provider.name` | string | Model/provider identity (`openai`, `anthropic`, `gcp.gen_ai`, `aws.bedrock`) |
+| `gen_ai.provider.name` | string | Model/provider identity (`openai`, `anthropic`, `gcp.gen_ai`, `aws.bedrock`); replaces deprecated `gen_ai.system` |
 | `gen_ai.operation.name` | string | Operation type (`chat`, `text_completion`, `embeddings`) |
 | `gen_ai.request.model` | string | Requested model name |
 | `gen_ai.response.model` | string | Actual model used (may differ from request) |

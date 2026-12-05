@@ -496,13 +496,9 @@ operation histograms and usage counters; select the schema actually emitted.
 Codex metric names above are from the current [Codex OTel source](https://github.com/openai/codex/blob/main/codex-rs/otel/src/metrics/names.rs); earlier names such as `codex.tokens.used` and `codex.request.latency` are not present in that source. Recheck names, types, and attributes against the installed version before building dashboards.
 
 **Current convention review**: standalone [GenAI v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0)
-remains **Development**. New instrumentation uses
-`gen_ai.usage.cache_write.input_tokens` instead of `cache_creation`; internal
-agent invocation no longer requires provider identity and removes
-`gen_ai.agent.version`. Preserve older native fields when emitted rather than
-synthesizing replacements. `gen_ai.system` remains deprecated. See the
-[versioned metric/content guidance](instrumentation.md#genai-semantic-conventions)
-before changing transforms or dashboards.
+remains **Development**. Preserve vendor-native fields during migration; use the
+[versioned GenAI guidance](instrumentation.md#genai-semantic-conventions) for
+new instrumentor attributes, metrics, and content controls.
 
 ### 4.2 Events / Logs
 
@@ -514,13 +510,10 @@ Current GenAI conventions model captured content with opt-in structured attribut
 | Input/chat history | `gen_ai.input.messages` | Opt-in; preserve message order and structured schema |
 | Model output | `gen_ai.output.messages` | Opt-in; one message per output choice/candidate |
 
-In v0.1.0 these are structured `AnyValue` attributes conforming to the upstream
-schemas, not JSON strings. A supporting instrumentor may expose
-`OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT=NO_CONTENT` (default); other values
-are `SPAN_ONLY`, `EVENT_ONLY`, and `SPAN_AND_EVENT`. Verify implementation before
-relying on this control; retain the per-agent controls documented above for
-vendor products. Setting the new variable does not disable content in an older
-instrumentor that does not recognize it.
+Keep content off by default using the controls supported by each vendor product.
+For GenAI-compatible instrumentors, follow the
+[structured-content and capture rules](instrumentation.md#genai-semantic-conventions);
+a newer specification does not establish support in an older instrumentor.
 
 Vendor event examples (these are log events, not metric instruments):
 
