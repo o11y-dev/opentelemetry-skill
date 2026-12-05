@@ -106,9 +106,9 @@ opentelemetry-instrument \
 
 #### Node.js (SDK 3.x, HTTP instrumentation)
 
-Use the [JavaScript SDK 3.x initialization guide](javascript-otel3-readiness.md#commonjs-initialization)
-for versioned packages, a complete OTLP bootstrap, context propagation, and
-shutdown. It also covers SDK 2.x compatibility and migration requirements.
+See the [JavaScript SDK 3.x compatibility and migration notes](javascript-otel3-readiness.md)
+for package/runtime requirements, breaking changes, and tagged upstream
+initialization examples.
 
 **Next**: Once your Node.js application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 

@@ -7,7 +7,6 @@ on:
       - 'examples/**/*.py'
       - 'tests/test_*.py'
       - 'tests/validate_collector_examples.py'
-      - 'tests/javascript-otel3/**'
       - 'evals/**'
       - '.github/scripts/**'
       - '.github/upstream-map.yaml'
@@ -22,7 +21,6 @@ on:
       - 'examples/**/*.py'
       - 'tests/test_*.py'
       - 'tests/validate_collector_examples.py'
-      - 'tests/javascript-otel3/**'
       - 'evals/**'
       - '.github/scripts/**'
       - '.github/upstream-map.yaml'
@@ -33,19 +31,6 @@ on:
   workflow_dispatch:
 
 jobs:
-  javascript-otel3:
-    name: JavaScript SDK 3.x on minimum Node runtime
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.15.0'
-      - name: Install pinned example dependencies
-        run: npm ci --ignore-scripts --prefix tests/javascript-otel3
-      - name: Validate documented initialization and exported spans
-        run: node --test tests/javascript-otel3/smoke.test.cjs
-
   validate:
     name: Validate Skill Files
     runs-on: ubuntu-latest

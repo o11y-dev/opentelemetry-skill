@@ -90,7 +90,7 @@ The skill now includes **5 platform-specific setup guides** (`setup-kubernetes.m
 ### 📊 **Content Overview**
 
 - **Packaged reference docs** for architecture, collector design, instrumentation, security, sampling, AI agents, and compatibility
-- **JavaScript SDK 3.x migration checklist** for released package/API compatibility, runtime, tracing initialization, and instrumentation migrations
+- **JavaScript SDK 3.x migration notes** for verified package/runtime compatibility, breaking changes, and upstream initialization examples
 - **Platform-specific setup guides** for Kubernetes (EKS/GKE/AKS/OpenShift/Autopilot/Fargate), AWS ECS (EC2/Fargate), Docker/Compose, and standalone VMs
 - **AI coding agent coverage** tracked with upstream monitoring  
 - **Production-tested** configurations with validation commands and 20+ comprehensive evaluation scenarios

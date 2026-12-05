@@ -37,6 +37,3 @@ pr-body.md
 # Python example/test bytecode
 __pycache__/
 *.py[cod]
-
-# Isolated JavaScript SDK example dependencies
-tests/javascript-otel3/node_modules/
