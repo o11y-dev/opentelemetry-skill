@@ -12,6 +12,7 @@ Use this document for version-sensitive guidance that changes more frequently th
 - **Go SDK**: v1.24.0+
 - **Python SDK**: v1.41.0+ for unchanged examples; the new event/GenAI examples target v1.44.0 (instrumentation release train 0.65b0). See [Python guidance](python-instrumentation.md).
 - **Collector 0.160 examples**: selective Prometheus `resource_constant_labels` requires v0.160.0; custom builds require Go 1.26. The general canonical-ID floor remains v0.153.0. See the [0.162 upgrade checks](collector.md#collector-0162-upgrade-checks) when crossing that release.
+- **Collector 0.166 upgrades**: legacy Prometheus resource conversion is rejected by default, suffix control moves to `translation_strategy`, and supervisor/Elasticsearch settings need review. See the [0.166 checks](collector.md#collector-0166-upgrade-checks); the documented configuration matrix retains 0.160.0 and 0.162.0 alongside 0.166.0.
 - **Python GenAI packages**: migrated to `open-telemetry/opentelemetry-python-genai`; released beta versions and supported libraries are listed in [the Python reference](python-instrumentation.md#python-ai-instrumentation-packages). Do not substitute unreleased skeletons.
 
 ## AI agent telemetry compatibility
