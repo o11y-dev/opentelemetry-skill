@@ -14,6 +14,7 @@ This directory contains evaluation scenarios for the OpenTelemetry skill, design
 - `copilot-native-telemetry/`: CLI/VS Code protocol, policy, parentage, and attribution differences.
 - `python-instrumentation/`: SDK 1.44/1.45 events, declarative initialization, HTTP export, and FastAPI ownership.
 - `python-genai-streaming/`: async parentage, complete stream lifetimes, privacy, and unknown usage.
+- `genai-v01-migration/`: operation versus usage metrics, vendor schema preservation, structured content controls, and Development skill metadata.
 - `collector-0160-upgrade/`: removed settings, selective labels, and release-specific validation.
 - `collector-0162-upgrade/`: renamed components, selector migration, Prometheus labels, profile compatibility, and Operator/Kubernetes CRD checks.
 - `cursor-enterprise-telemetry/`: native export versus optional hook traces, accounting, correlation, privacy, and execution-surface coverage.

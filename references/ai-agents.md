@@ -488,11 +488,17 @@ use a field allowlist or drop unapproved content for the actual emitted schema.
 | Codex CLI | `codex.turn.ttft.duration_ms` | Histogram | `ms` | Verify attributes for installed release |
 | Codex CLI | `codex.turn.token_usage` | Histogram | verify emitted unit | `token_type`; includes overlapping total/subtotal categories |
 
-> ⚠️ **Dashboard for evolving `gen_ai.token.type` values.** Do not assume GenAI token metrics are permanently limited to `input` and `output`. Newer semantic-convention work is adding finer-grained categories such as cache and reasoning tokens. Build charts and cost rollups so unknown token types are grouped, not discarded.
+The Copilot rows describe its native legacy schema, not a claim that it implements
+GenAI v0.1.0. Preserve `gen_ai.token.type` values (including unfamiliar ones) for
+those emitters. A v0.1.0 instrumentor instead reports separate inference
+operation histograms and usage counters; select the schema actually emitted.
 
 Codex metric names above are from the current [Codex OTel source](https://github.com/openai/codex/blob/main/codex-rs/otel/src/metrics/names.rs); earlier names such as `codex.tokens.used` and `codex.request.latency` are not present in that source. Recheck names, types, and attributes against the installed version before building dashboards.
 
-**Current convention review**: GenAI conventions are now maintained in the separate [`open-telemetry/semantic-conventions-genai`](https://github.com/open-telemetry/semantic-conventions-genai) repository and are still marked Development. Preserve `gen_ai.provider.name`, `gen_ai.agent.version`, `gen_ai.usage.cache_read.input_tokens`, and `gen_ai.usage.cache_creation.input_tokens` when emitted. `gen_ai.system` is deprecated; do not synthesize it in Collector transforms.
+**Current convention review**: standalone [GenAI v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0)
+remains **Development**. Preserve vendor-native fields during migration; use the
+[versioned GenAI guidance](instrumentation.md#genai-semantic-conventions) for
+new instrumentor attributes, metrics, and content controls.
 
 ### 4.2 Events / Logs
 
@@ -503,6 +509,11 @@ Current GenAI conventions model captured content with opt-in structured attribut
 | System instructions | `gen_ai.system_instructions` | Opt-in; may contain secrets or PII |
 | Input/chat history | `gen_ai.input.messages` | Opt-in; preserve message order and structured schema |
 | Model output | `gen_ai.output.messages` | Opt-in; one message per output choice/candidate |
+
+Keep content off by default using the controls supported by each vendor product.
+For GenAI-compatible instrumentors, follow the
+[structured-content and capture rules](instrumentation.md#genai-semantic-conventions);
+a newer specification does not establish support in an older instrumentor.
 
 Vendor event examples (these are log events, not metric instruments):
 
@@ -542,9 +553,10 @@ These projects are not vendor-native instrumentation. Confirm supported input si
 Build these panels for a team-facing AI agent observability dashboard:
 
 1. **Token usage by agent/user/model over time**
-   - Metric: `claude_code.token.usage` grouped by `type` (Claude Code); `gen_ai.client.token.usage` where the agent emits it
+   - Metric: `claude_code.token.usage` grouped by `type` (Claude Code); the sum of the legacy `gen_ai.client.token.usage` histogram where emitted; v0.1.0 emitters use `gen_ai.client.inference.usage.input_tokens` / `.output_tokens` counters
    - Dimensions: `service.name` (agent), `gen_ai.provider.name`, and model (NOT `session.id` — high cardinality)
    - Chart type: Stacked bar, 1h buckets
+   - Choose one accounting source per emitter: never add legacy and v0.1.0 metrics together, add cache/reasoning subsets to inclusive totals, or sum usage across agent and inference spans. Zero operation-histogram measurements do not establish zero cost when usage is unavailable.
 
 2. **Cost breakdown by agent and model**
    - Metric: `claude_code.cost.usage` (Claude Code); derived from token counts × model pricing for others
@@ -552,7 +564,7 @@ Build these panels for a team-facing AI agent observability dashboard:
    - Chart type: Time series + running total stat panel
 
 3. **API request latency (p50/p95/p99)**
-   - Source: `claude_code.api_request` log event `duration_ms` (Claude Code); `gen_ai.client.operation.duration` where a GenAI SemConv agent emits it
+   - Source: `claude_code.api_request` log event `duration_ms` (Claude Code); legacy `gen_ai.client.operation.duration` where emitted; `gen_ai.client.inference.duration` for v0.1.0 inference (other operations have their own duration metrics)
    - Chart type: Heatmap or percentile time series
 
 4. **Tool call success/failure rates**

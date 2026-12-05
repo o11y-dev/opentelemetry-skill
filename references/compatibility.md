@@ -6,7 +6,7 @@ Use this document for version-sensitive guidance that changes more frequently th
 
 - **OpenTelemetry Collector**: v0.153.0+ (the first release that supports every canonical component ID used by this skill, including `load_balancing`)
 - **Core Semantic Conventions**: v1.40.0+
-- **GenAI Semantic Conventions**: follow the separate `open-telemetry/semantic-conventions-genai` repository; the signal definitions are Development and do not currently have a stable release floor
+- **GenAI Semantic Conventions**: guidance targets standalone [v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0) (core conventions v1.45.0). Definitions remain **Development**, with no stable release floor. Verify instrumentor support; preserve vendor-native legacy schemas. See the [metric/content migration notes](instrumentation.md#genai-semantic-conventions).
 - **Kubernetes**: native restartable sidecars are enabled by default from v1.29; ordinary multi-container Pods are a separate pattern
 - **OpenTelemetry JS 3.0**: see the [readiness checklist](javascript-otel3-readiness.md); verify stable release status and the final migration guide before upgrading
 - **Go SDK**: v1.24.0+
