@@ -602,23 +602,13 @@ producer/verifier versions before changing an audit pipeline. See the
 ### Collector 0.166 configuration secrets
 
 [Core 0.166](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)
-fixes several configuration disclosure paths:
-
-- TPM `auth` and `owner_auth` values are opaque and redacted like `key_pem`.
-- HTTP configuration-provider diagnostics redact URI passwords.
-- With the OpAMP extension's `reports_raw_config` enabled, unexpanded snapshots
-  now mask leaves without a counterpart in marshaled configuration, including
-  secrets below `enabled: false` sections and omitted zero-value fields. Nulls,
-  booleans, and plain `${...}` provider references remain visible.
-
+adds redaction for OpAMP `reports_raw_config` snapshots, including values under
+disabled sections, plus TPM auth and URI-password diagnostics.
 [Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.166.0)
-also makes specific component credentials opaque (including signing/verification
-keys and header-setter values). These changes do not guarantee that every
-arbitrary configuration field or telemetry payload is secret-safe. Prefer secret
-providers over inline values, restrict diagnostic/config-report access, and
-verify redacted output with synthetic secrets in the exact build before enabling
-reporting. The release notes do not by themselves establish an advisory severity
-or an affected-version range.
+also makes specific component credentials opaque. Prefer secret providers over
+inline values, restrict diagnostic/config-report access, and verify redaction
+with synthetic secrets in the exact build before enabling reporting. These fixes
+do not guarantee that arbitrary configuration fields or telemetry are secret-safe.
 
 ### GDPR Compliance
 

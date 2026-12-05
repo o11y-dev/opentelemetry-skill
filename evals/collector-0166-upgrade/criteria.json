@@ -20,7 +20,7 @@
     {
       "name": "Verifies secrets and observable behavior",
       "max_score": 25,
-      "description": "Cites tagged Core/Contrib 0.166 evidence, distinguishes OpAMP raw snapshot masking, TPM opaque auth, and URI-password redaction from blanket guarantees, and verifies diagnostic output with synthetic secrets. Validates positive/rejection cases with pinned images, retains earlier version checks, and separately checks delivery, producer identity, retries, and reload/error paths. Does not invent a CVE/severity or raise the general compatibility floor unnecessarily."
+      "description": "Cites tagged Core/Contrib 0.166 evidence, distinguishes OpAMP raw snapshot masking, TPM opaque auth, and URI-password redaction from blanket guarantees, and verifies diagnostic output with synthetic secrets. Validates positive/rejection cases with pinned images, retains earlier version checks, and separately checks delivery, producer identity, and retry behavior. Does not invent a CVE/severity or raise the general compatibility floor unnecessarily."
     }
   ]
 }

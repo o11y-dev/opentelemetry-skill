@@ -323,8 +323,7 @@ correct totals across producer restarts; test emitted/scraped data separately.
 | OpAMP **supervisor** | Replace `reports_remote_config` with `accepts_remote_config`, which enables both AcceptsRemoteConfig and ReportsRemoteConfig capabilities. The removed key fails supervisor configuration loading. This is a separate binary/configuration from the Collector OpAMP extension; validate it with the supervisor. |
 | Elasticsearch exporter | Defaults now retry more transport, bulk HTTP, and document errors with at-least-once semantics; HTTP client timeouts are always retried and that behavior cannot be reverted. Check duplicate handling and backend results. `retry.retry_on_document_status` no longer inherits `retry.retry_on_status`: to retain the previous default status codes, set **both** to `[429]`; if preserving a custom HTTP list, explicitly set the document list too. This does not revert every new retry behavior. |
 | Kafka receiver | Replace removed `partition_processing.max_buffered_batches` with `partition_processing.max_prefetch.batches`. Validate the receiver configuration in the target distribution. |
-| Core OTLP/exporter helpers | Review fixes for bounded error responses/headers, an OTLP HTTP 101 export hang, retry `max_interval`, and shared-receiver partial reloads. Exercise error/reload paths; successful startup alone does not verify them. |
-| Configuration diagnostics | Core redacts TPM auth values, URI passwords, and additional leaves in OpAMP raw-config snapshots. Review the [configuration-secret guidance](security.md#collector-0166-configuration-secrets) before enabling config reporting. |
+| Configuration diagnostics | Review the [configuration-secret guidance](security.md#collector-0166-configuration-secrets) before enabling OpAMP raw-config reporting. |
 
 ### `cmd/builder` — New `init` Subcommand (Experimental)
 
