@@ -9,8 +9,8 @@ const { InMemorySpanExporter } = require('@opentelemetry/sdk-trace');
 
 test('documented 3.x bootstrap preserves async/HTTP parentage and flushes on shutdown',
   { timeout: 15000 }, async () => {
-    const markdown = readFileSync(join(__dirname, '../../references/instrumentation.md'), 'utf8');
-    const section = markdown.split('#### Node.js (SDK 3.x, HTTP instrumentation)')[1];
+    const markdown = readFileSync(join(__dirname, '../../references/javascript-otel3-readiness.md'), 'utf8');
+    const section = markdown.split('## CommonJS initialization')[1];
     const snippet = /```javascript\n([\s\S]*?)```/.exec(section)[1];
     const example = { exports: {} };
     // Execute the real documented bootstrap with the pinned public packages.
