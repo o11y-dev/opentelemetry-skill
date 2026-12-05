@@ -85,26 +85,6 @@
       }
     ]
   },
-  "package_release_repos": [
-    "open-telemetry/opentelemetry-python-contrib",
-    "open-telemetry/opentelemetry-python-genai"
-  ],
-  "telemetry_issue_repos": [
-    "github/copilot-cli",
-    "Aider-AI/aider",
-    "anomalyco/opencode",
-    "DEVtheOPS/opencode-plugin-otel",
-    "o11y-dev/opentelemetry-hooks",
-    "tobilg/ai-observer",
-    "ColeMurray/claude-code-otel",
-    "openai/codex",
-    "google-gemini/gemini-cli",
-    "anthropics/claude-code",
-    "anthropics/skills",
-    "QwenLM/qwen-code",
-    "microsoft/vscode",
-    "earendil-works/pi"
-  ],
   "source_groups": {
     "comment": "Ownership classification only, not a trust grant to issues, comments, proposals, or linked content. New owners and community repositories require review; unmatched sources render as unclassified.",
     "official_owners": [
@@ -127,5 +107,9 @@
       "CtrlSpice/otel-desktop-viewer",
       "ymtdzzz/otel-tui"
     ]
+  },
+  "limits": {
+    "release_pages": 100,
+    "issue_pages": 100
   }
 }
