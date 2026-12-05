@@ -136,8 +136,11 @@ an instrumented client will double-count operations and possibly token metrics.
 
 ## Async, streaming, and tool calls
 
-[GenAI conventions][genai-spans] are Development. Pin the source revision used by
-your instrumentation/dashboard contract and preserve native fields during migration.
+[GenAI conventions][genai-spans] are Development. This reference uses standalone
+v0.1.0; pin your instrumentation/dashboard contract and preserve native fields
+during migration. The released Python packages above do not automatically imply
+support for every v0.1.0 metric or structured content attribute. See the
+[metric and content controls](instrumentation.md#genai-semantic-conventions).
 
 - Inference spans use `chat {model}` (or the actual operation, such as
   `generate_content`), with CLIENT kind for a remote model. Set provider identity
@@ -154,7 +157,7 @@ your instrumentation/dashboard contract and preserve native fields during migrat
 - OTel context follows normal `asyncio` task creation. Preserve or explicitly
   propagate context at detached tasks, threads, queues, and process boundaries.
   Create tasks inside the intended parent scope and await owned work before ending it.
-- Record provider-reported usage when available, including real zero values.
+- On spans, record provider-reported usage when available, including real zero values.
   Missing usage is unknown, not zero. Do not attach token usage to tool spans or
   add cache/reasoning subtotals to totals that already include them.
 - Disable prompts, responses, tool arguments/results, and exception messages in
@@ -223,4 +226,4 @@ prove the backend mapping or exporter configuration.
 [python-release]: https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.44.0
 [fastapi-issue]: https://github.com/open-telemetry/opentelemetry-python-contrib/issues/5000
 [python-genai]: https://github.com/open-telemetry/opentelemetry-python-genai
-[genai-spans]: https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-spans.md
+[genai-spans]: https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-spans.md

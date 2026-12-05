@@ -1,16 +1,16 @@
 {
-  "context": "Tests release verification and concrete JavaScript SDK migration reasoning, not memorization of a dated npm snapshot.",
+  "context": "Tests migration to released JS SDK 3.1.1 with compatible API and experimental package generations, using tagged official sources.",
   "type": "weighted_checklist",
   "checklist": [
     {
       "name": "Verifies the target release before upgrading",
       "max_score": 20,
-      "description": "Checks official release tags, target package versions and npm metadata. Does not infer a stable release from a planned date or recommend a development/canary build as production stable. Distinguishes main-branch migration plans from tagged release behavior."
+      "description": "Uses the stable v3.1.1 release and tagged migration guide; distinguishes stable SDK 3.1.1, API 1.10.0, and experimental core 0.301.1. Keeps contrib/semantic-convention versions independent. Identifies SDK 2.x's API <1.10 requirement and retains API 1.9.x if staying on 2.x. Does not force peer dependencies or recommend a canary."
     },
     {
       "name": "Updates runtime and package requirements deliberately",
       "max_score": 15,
-      "description": "Identifies the documented SDK 3.0 Node >=22.15.0 floor for application and CI, while preserving the API/semantic-conventions exceptions and checking each installed package's engines."
+      "description": "Requires SDK application and SDK-test CI Node >=22.15.0, preserving independently versioned API/semantic-conventions exceptions and checking installed engines. Does not unnecessarily require unrelated Node tooling to change runtimes."
     },
     {
       "name": "Migrates tracing initialization and processors",
@@ -20,12 +20,12 @@
     {
       "name": "Preserves configuration and removes obsolete dependencies",
       "max_score": 15,
-      "description": "Accounts for removed trace-SDK environment-variable fallbacks using explicit options or sdk-node. Checks the final migration guide for api-logs replacement and Jaeger-to-OTLP export instead of merely deleting imports."
+      "description": "Preserves removed trace-SDK sampler/span-limit/BSP environment fallbacks using explicit options or sdk-node 0.301.1. Moves logs and SeverityNumber into @opentelemetry/api, recognizes the boolean setGlobalLoggerProvider result, replaces singular NodeSDK processor/reader options, removes deep/package.json imports, and migrates Jaeger export to OTLP."
     },
     {
       "name": "Distinguishes API consumers from SDK-dependent instrumentation",
       "max_score": 15,
-      "description": "Does not extend API compatibility guarantees to the custom instrumentation's SDK imports or patching internals. Requires review and tests of those dependencies."
+      "description": "Reviews custom instrumentation's SDK imports/patching rather than extending API compatibility guarantees to them. Notes API 1.10 type-narrowing changes; does not infer complex metric/resource/scope attribute support from span/link/log support."
     },
     {
       "name": "Validates observable behavior before rollout",

@@ -599,6 +599,17 @@ invalid across versions. Test verification of old and new records with the exact
 producer/verifier versions before changing an audit pipeline. See the
 [tagged release](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.162.0).
 
+### Collector 0.166 configuration secrets
+
+[Core 0.166](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)
+adds redaction for OpAMP `reports_raw_config` snapshots, including values under
+disabled sections, plus TPM auth and URI-password diagnostics.
+[Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.166.0)
+also makes specific component credentials opaque. Prefer secret providers over
+inline values, restrict diagnostic/config-report access, and verify redaction
+with synthetic secrets in the exact build before enabling reporting. These fixes
+do not guarantee that arbitrary configuration fields or telemetry are secret-safe.
+
 ### GDPR Compliance
 
 **Requirements**:

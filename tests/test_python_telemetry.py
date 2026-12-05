@@ -4,7 +4,6 @@ import re
 import unittest
 from unittest.mock import patch
 from pathlib import Path
-from types import SimpleNamespace
 
 from examples.python_telemetry import (
     async_inference, emit_event, execute_tool, inference, operation, streaming_inference,
@@ -79,29 +78,57 @@ class PythonTelemetryTests(unittest.IsolatedAsyncioTestCase):
         finally:
             FastAPIInstrumentor.uninstrument_app(app)
 
-    def test_documented_token_metric_is_histogram_without_synthetic_total(self):
+    def test_documented_inference_metrics_distinguish_operations_from_usage(self):
         from opentelemetry.sdk.metrics import MeterProvider
         from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-        reader = InMemoryMetricReader()
-        provider = MeterProvider(metric_readers=[reader])
-        try:
-            text = (Path(__file__).resolve().parents[1] / "references/instrumentation.md").read_text()
-            section = text.split("**Token usage metrics (Development)**:", 1)[1]
-            snippet = re.search(r"```python\n(.*?)```", section, re.S).group(1)
-            exec(snippet, {
-                "meter": provider.get_meter("test"), "model": "model",
-                "response": SimpleNamespace(usage=SimpleNamespace(prompt_tokens=5, completion_tokens=2)),
-            })
-            metric = reader.get_metrics_data().resource_metrics[0].scope_metrics[0].metrics[0]
-            self.assertEqual(metric.name, "gen_ai.client.token.usage")
-            self.assertEqual(type(metric.data).__name__, "Histogram")
-            points = {p.attributes["gen_ai.token.type"]: p for p in metric.data.data_points}
-            self.assertEqual(set(points), {"input", "output"})
-            self.assertEqual(points["input"].sum, 5)
-            self.assertEqual(points["output"].sum, 2)
-        finally:
-            provider.shutdown()
+        text = (Path(__file__).resolve().parents[1] / "references/instrumentation.md").read_text()
+        section = text.split("**Token usage metrics (Development)**:", 1)[1]
+        snippet = re.search(r"```python\n(.*?)```", section, re.S).group(1)
+        cases = [
+            (5, 2, None), (0, 0, None), (None, None, None),
+            (None, None, "TimeoutError"), (5, None, "TimeoutError"),
+        ]
+        for input_tokens, output_tokens, error_type in cases:
+            with self.subTest(input=input_tokens, output=output_tokens, error=error_type):
+                reader = InMemoryMetricReader()
+                provider = MeterProvider(metric_readers=[reader])
+                try:
+                    namespace = {"meter": provider.get_meter("test")}
+                    exec(snippet, namespace)
+                    # Execute the documentation itself, then inspect SDK data.
+                    namespace["record_inference_tokens"](
+                        input_tokens, output_tokens, model="model", error_type=error_type,
+                    )
+                    metrics = {
+                        m.name: m for m in
+                        reader.get_metrics_data().resource_metrics[0].scope_metrics[0].metrics
+                    }
+                    expected_names = set()
+                    for direction, value in (("input", input_tokens), ("output", output_tokens)):
+                        name = f"gen_ai.client.inference.operation.{direction}_tokens"
+                        expected_names.add(name)
+                        metric = metrics[name]
+                        self.assertEqual(type(metric.data).__name__, "Histogram")
+                        self.assertEqual(metric.unit, "{token}")
+                        point, = metric.data.data_points
+                        self.assertEqual(point.count, 1)
+                        self.assertEqual(point.sum, 0 if value is None else value)
+                        self.assertEqual(point.attributes.get("error.type"), error_type)
+                        self.assertEqual(point.attributes["gen_ai.request.model"], "model")
+                        self.assertNotIn("gen_ai.token.type", point.attributes)
+                        if value is not None and value > 0:
+                            name = f"gen_ai.client.inference.usage.{direction}_tokens"
+                            expected_names.add(name)
+                            counter = metrics[name]
+                            self.assertEqual(type(counter.data).__name__, "Sum")
+                            self.assertTrue(counter.data.is_monotonic)
+                            usage, = counter.data.data_points
+                            self.assertEqual(usage.value, value)
+                            self.assertEqual(usage.attributes["gen_ai.token.modality"], "unknown")
+                    self.assertEqual(set(metrics), expected_names)
+                finally:
+                    provider.shutdown()
 
     async def test_concurrent_async_parentage_and_missing_usage(self):
         async def run(name):

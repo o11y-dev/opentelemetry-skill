@@ -90,11 +90,11 @@ The skill now includes **5 platform-specific setup guides** (`setup-kubernetes.m
 ### 📊 **Content Overview**
 
 - **Packaged reference docs** for architecture, collector design, instrumentation, security, sampling, AI agents, and compatibility
-- **JavaScript OTel 3.0 readiness checklist** for runtime, package, tracing SDK, and instrumentation migrations
+- **JavaScript SDK 3.x migration notes** for verified package/runtime compatibility, breaking changes, and upstream initialization examples
 - **Platform-specific setup guides** for Kubernetes (EKS/GKE/AKS/OpenShift/Autopilot/Fargate), AWS ECS (EC2/Fargate), Docker/Compose, and standalone VMs
 - **AI coding agent coverage** tracked with upstream monitoring  
 - **Production-tested** configurations with validation commands and 20+ comprehensive evaluation scenarios
-- **Current & updated** - automatically synced with latest OpenTelemetry releases
+- **Continuous maintenance** - automatic discovery of upstream changes with a persistent human review queue
 
 ## Installation
 
@@ -306,22 +306,22 @@ This skill includes a comprehensive test and validation framework following TDD 
 
 The testing framework validates that the skill actually changes AI behavior and doesn't allow common anti-patterns. GitHub Actions automatically validates skill structure and content on every change, and the Tessl report workflow posts best-practice review feedback on every pull request.
 
-The tiered upstream workflows run daily, weekly, and monthly. The weekly digest (`.github/workflows/upstream-tier2.yml`) reads the OpenTelemetry blog feed and OTel-related CNCF posts; the repository tiers track releases and recent issues for OpenTelemetry, AI-agent, and developer-viewer projects. Feed failures remain visible in the digest for follow-up.
+The [upstream maintenance queue](docs/upstream-maintenance.md) turns external
+changes into persistent review candidates. One daily coordinator polls due daily,
+weekly, and monthly sources, including releases, relevant issues, OpenTelemetry
+and CNCF feeds, and changes in mapped upstream documentation/component paths.
+Candidates include evidence, maturity, relevance, and affected skill references.
+Maintainers mark entries reviewed with checkboxes; changed evidence reopens them.
+Unresolved entries survive polling windows and duplicate observations share one
+entry. Skill edits are applied separately after review.
 
-Daily selection also includes critical watches, including the separate GenAI
-conventions and Python GenAI instrumentation repositories. Python SDK/contrib
-are checked weekly. Python contrib/GenAI package releases are listed separately,
-including beta releases; the latest repository release is not treated as every
-package's version. Daily/weekly repository lookback is 14 days; monthly is 35.
-Coding-agent issues are filtered by telemetry terms in titles/labels. Digests
-show issue state, source commit/run, retrieval failures, and coverage limits.
-The watcher is stateless and uses repository-level ownership hints, not path diffs.
-Use `node --test .github/scripts/*.test.mjs` for watcher tests and the
-[Python test command](references/python-instrumentation.md#events-export-and-shutdown)
-for isolated example validation. Per-repository selectors live in `repos.json`:
-`package_release_repos` selects recent package releases and
-`telemetry_issue_repos` enables the title/label filter; omitted selectors retain
-latest-release and unfiltered issue behavior.
+Initial discovery uses 14-day daily/weekly and 35-day monthly windows; subsequent
+runs use successful source checkpoints. Retrieval failures, missing paths, and
+coverage limits remain visible. Complete collected evidence and a preview are
+saved as workflow artifacts, while durable review state lives in bot-owned queue
+comments. See the maintenance guide for source configuration, preview commands,
+checkbox behavior, limits, and recovery. Watcher tests run with
+`node --test .github/scripts/*.test.mjs`.
 
 ## Contributing
 

@@ -8,9 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Persistent upstream maintenance queue with evidence-based relevance, all-release discovery, mapped Git changes, retained checkbox reviews, coverage reporting, read-only previews, and recoverable publication state
+
 - Update existing Collector, Kubernetes, instrumentation, and security references for current releases; add focused native-agent evaluation scenarios.
 - Restore weekly RSS monitoring for OpenTelemetry posts and OTel-related CNCF posts, with bounded parsing, visible feed failures, and regression tests
 - Add Collector Contrib 0.162/Operator Kubernetes upgrade evaluation and OpenTelemetry JS 3.0 readiness guidance
+- Add Collector 0.166 migration guidance and evaluation for Prometheus gates/labels, supervisor settings, retry semantics, and secret redaction; validate examples and migration rejection cases against pinned Collector images.
 - Add developer-local observability routing for OTel Desktop Viewer, `otel-tui`, and OTel Front
 - Add scaled `signal_to_metrics` correctness guidance and regression coverage for producer identity, backend resource mapping, temporality, and dashboard aggregation
 
@@ -18,9 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Refreshed all coding-agent support surfaces, including Codex signal/privacy controls, Cursor delta-window handling, Copilot protocol differences, and OpenCode native/plugin boundaries.
 - Updated Python 1.45/0.66b0 migration guidance and released GenAI package inventory; corrected Pi repository and Codex/OpenCode watcher paths.
+- Align GenAI guidance with standalone v0.1.0: separate inference histograms and usage counters, operation-specific durations, cache-write/skill metadata, and opt-in structured content; preserve vendor-native schemas and validate the metric example in both Python baselines.
 - Document Cursor Enterprise native export and optional hook tracing from official sources; add a focused evaluation and align the Claude router with backend-specific temporality.
 - Audit AI vendor/project telemetry guidance from current source: distinguish native OTel from community hooks/plugins/backends, correct Codex and Qwen signals/privacy, document OpenCode V1/V2 plugin changes, and add upstream monitoring for the reviewed integrations
 - Add the three developer-viewer repositories to monthly upstream monitoring and map them to the playbook reference
+- Replace tentative JavaScript 3.x readiness notes with verified SDK 3.1.1/API 1.10.0 compatibility, concise migration checks, and tagged upstream initialization examples.
 - Replace upstream digest issue updates to overwrite issue body snapshots (instead of appending) while preserving idempotent no-op reruns on exact body matches
 - Update GenAI guidance for the separate conventions repository, provider-versus-agent identity, histogram token usage, current content attributes, and execute-tool span naming
 - Refresh AI-agent telemetry guidance from current upstream documentation: Claude Code beta traces, Google-agent telemetry verification, Copilot namespace migration, and Codex mode-specific verification

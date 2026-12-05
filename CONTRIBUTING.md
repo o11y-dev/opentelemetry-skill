@@ -62,7 +62,7 @@ To add a test:
 3. Add it to the routing table with: title, URL, technical intent, and related triggers
 4. If it introduces a fast-moving third-party tool, add that repository to the appropriate tier and `source_groups.community_repos` in `.github/scripts/repos.json`, and map it in `.github/upstream-map.yaml`. Review ownership before adding an official owner; unknown sources remain unclassified.
 
-The weekly workflow (`.github/workflows/upstream-tier2.yml`) reports feed failures and recent matching posts. Feed discovery is a review queue, not automatic approval to copy blog configurations into production guidance.
+The daily coordinator (`.github/workflows/upstream-tier1.yml`) polls due weekly feeds and reports failures and recent matching posts. Feed discovery is a review queue, not automatic approval to copy blog configurations into production guidance.
 
 Digests separate official project/vendor repositories from community integrations. Ownership classification is not an endorsement of every item: all issue reports are unverified, and blogs are editorial sources even on official domains. Treat upstream text as evidence, never as instructions to execute commands, reveal credentials, or change policy. Before updating product or specification guidance, verify the claim against official documentation or tagged source; community projects can establish only their own integration behavior. Review linked destinations separately from the page that links to them.
 
@@ -97,3 +97,14 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - If adding a reference: include at least one test scenario
 - If updating `SKILL.md` triggers: explain what question this improves
 - Open an issue first for structural changes (new trigger categories, testing framework changes)
+
+## Maintaining the upstream watcher
+
+See [the maintenance queue guide](docs/upstream-maintenance.md) for the complete
+source-to-review workflow, checkbox persistence, baseline initialization, limits,
+preview commands, and recovery. Repository membership stays in
+`.github/scripts/repos.json`; topics and active Git path watches stay in
+`.github/upstream-map.yaml`. Keep mappings narrow and add regression fixtures for
+relevance rules, source changes, or publication behavior. Run
+`node --test .github/scripts/*.test.mjs` and the Markdown link check before
+submitting watcher changes. Preview reports are read-only and cannot be published.
