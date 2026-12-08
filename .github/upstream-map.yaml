@@ -1,11 +1,9 @@
 # Skill-to-upstream mapping.
 #
-# Repository-level ownership hints for stateless release/issue digests.
-# `paths` documents relevant upstream areas; no commit/path diff is performed.
-# `priority: critical` includes every watched repo in daily polling as well as
-# its configured frequency. Repositories are deduplicated within each run.
-# Schema: mappings[] has skill, optional topics/priority, and watches[] with
-# repo and informational paths. Repository/feed membership lives in repos.json.
+# Paths are active Git tree-diff watches. Broad README/docs/src watches also
+# require a topic or identifier taught by the mapped reference to match.
+# Critical watches are polled daily; candidate urgency comes from evidence.
+# Membership lives in repos.json; unmatched path globs are reported as gaps.
 
 version: 1
 mappings:
@@ -314,6 +312,12 @@ mappings:
           - "README.md"
           - "apps/**"
 
+  - skill: references/javascript-otel3-readiness.md
+    topics: [javascript, nodejs, tracing, migration, context]
+    watches:
+      - repo: open-telemetry/opentelemetry-js
+        paths: ["doc/3.x/**", "packages/sdk-trace/**", "CHANGELOG.md"]
+
   - skill: references/security.md
     topics: [cve, security, tls, auth]
     priority: critical
@@ -419,7 +423,7 @@ mappings:
     watches:
       - repo: open-telemetry/opentelemetry-collector
         paths:
-          - "cmd/otelcontributorscol/main.go"
+          - "cmd/otelcorecol/main.go"
           - "CHANGELOG.md"
       - repo: open-telemetry/opentelemetry-collector-releases
         paths:

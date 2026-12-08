@@ -1,26 +1,42 @@
-# OpenTelemetry JavaScript 3.0 Readiness
+# OpenTelemetry JavaScript SDK 3.x Migration
 
-Use this checklist to assess applications, libraries, and custom instrumentation before adopting OpenTelemetry JS 3.0. The upstream announcement and main-branch migration guide describe the 3.x migration; a scheduled date or development package is not proof of a stable release. Verify the official release tag, npm `latest` dist-tag, and target package versions before upgrading.
+This guidance targets the released [SDK v3.1.1](https://github.com/open-telemetry/opentelemetry-js/releases/tag/v3.1.1).
+Use the installed packages' requirements when adapting an application.
 
-For applications remaining on [JS 2.11](https://github.com/open-telemetry/opentelemetry-js/releases/tag/v2.11.0),
-test context attach/disposal on the supported Node runtime and per-call flush
-timeouts. A stable 2.x update does not establish readiness for 3.x.
+## Compatibility
 
-## Readiness checklist
+| Package family | Verified version | Requirement |
+|---|---|---|
+| Stable SDK packages, including `sdk-trace` | `3.1.1` | Node **>=22.15.0** |
+| Experimental core packages, including `sdk-node`, OTLP exporters, and core instrumentation | `0.301.1` | Same SDK generation and Node floor |
+| `@opentelemetry/api` | `1.10.0` | SDK 3.1.1 peers require `>=1.10.0 <1.11.0` |
+| Semantic conventions, contrib, and browser-repository packages | Independently versioned | Check their own engines and dependency ranges |
 
-- [ ] Confirm the stable 3.x release and its release notes. Do not treat a development/canary version as a production release.
-- [ ] Set the application and CI Node.js floor to **22.15.0 or later**. The upstream announcement exempts `@opentelemetry/api` and `@opentelemetry/semantic-conventions` from this SDK runtime floor; verify the requirements of each installed package.
-- [ ] Remove packages scheduled for removal: `@opentelemetry/propagator-jaeger`, `@opentelemetry/exporter-jaeger`, `@opentelemetry/shim-opentracing`, `@opentelemetry/shim-opencensus`, `@opentelemetry/api-logs`, `@opentelemetry/instrumentation-restify`, `@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-trace-node`, and `@opentelemetry/sdk-trace-web`. Check the final stable migration guide because removals may shift before release.
-- [ ] Migrate Jaeger propagation to W3C Trace Context across communicating services; if a staged migration requires the legacy propagator, confirm the migration guide's compatibility constraints before retaining it.
-- [ ] Migrate tracing SDK imports to `@opentelemetry/sdk-trace`. Replace `BasicTracerProvider` with `TracerProvider`; register the provider, context manager, and propagator explicitly where prior Node/Web provider `.register()` behavior was used.
-- [ ] Review span processor construction for the new options-object form, including `{ exporter }`, and move environment/file-driven configuration to `sdk-node` if needed; the consolidated trace SDK no longer reads the listed trace/provider and span-processor environment variables.
-- [ ] Search source and configuration for removed APIs/options too, including `HttpInstrumentationConfig.serverName` and singular `NodeSDK` processor/reader options; follow the final migration guide for replacements.
-- [ ] Review custom instrumentation separately. Code using only the stable `@opentelemetry/api` is expected to remain compatible; instrumentation authors and packages that depend on SDK classes, removed utilities, or `@opentelemetry/instrumentation` internals require explicit source review and tests. Do not infer compatibility from an API-only guarantee.
-- [ ] Run unit/integration tests on the minimum supported Node version and verify context propagation, span export, instrumentation patching, and graceful shutdown.
+Sources: tagged [trace SDK](https://github.com/open-telemetry/opentelemetry-js/blob/v3.1.1/packages/sdk-trace/package.json),
+[Node SDK](https://github.com/open-telemetry/opentelemetry-js/blob/v3.1.1/experimental/packages/opentelemetry-sdk-node/package.json),
+and [API](https://github.com/open-telemetry/opentelemetry-js/blob/v3.1.1/api/package.json) manifests.
+The SDK runtime floor does not apply to the independently versioned API and
+semantic-conventions packages or unrelated repository tooling.
 
-## Upstream references
+**Staying on SDK 2.x:** retain API **1.9.x**. SDK 2.x requires API `<1.10.0`;
+do not force an incompatible installation with overrides or `--legacy-peer-deps`.
 
-- [OpenTelemetry JS 3.x announcement](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/3.x/announcement.md)
-- [OpenTelemetry JS 3.x migration guide](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/3.x/migration-guide.md)
-- [OpenTelemetry JS releases](https://github.com/open-telemetry/opentelemetry-js/releases)
-- [npm stable package metadata](https://registry.npmjs.org/%40opentelemetry%2Fsdk-trace/latest)
+## Breaking-change checklist
+
+- Replace Basic/Node/Web tracing providers with `TracerProvider` from `@opentelemetry/sdk-trace`. Preserve explicit context-manager and propagator registration when replacing `.register()`.
+- Construct processors with options, e.g. `new BatchSpanProcessor({ exporter })` and `new SimpleSpanProcessor({ exporter })`.
+- Preserve sampler, span-limit, and batch settings: the consolidated trace SDK removed the `OTEL_TRACES_SAMPLER`, span-limit, and `OTEL_BSP_*` environment fallbacks. Use explicit options or supported `sdk-node` configuration.
+- Import `logs` and `SeverityNumber` from `@opentelemetry/api`; `logs.setGlobalLoggerProvider()` returns a boolean. Use `logs.getLoggerProvider()` for the instance.
+- Use plural `NodeSDK` options: `spanProcessors`, `logRecordProcessors`, and `metricReaders`. Remove HTTP instrumentation's `serverName` option.
+- Replace Jaeger export with OTLP and coordinate W3C Trace Context across services. Consult the tagged guide for other removed packages.
+- Remove deep and `package.json` imports; use `SDK_INFO` from `@opentelemetry/core` for the SDK version. Check CJS/ESM and bundler resolution.
+- Review custom instrumentation's SDK imports and patching. API 1.10 can affect TypeScript attribute narrowing; complex span/link/log attributes do not permit complex metric/resource/scope attributes.
+
+## Upstream initialization examples
+
+Use the tagged migration guide's [tracing initialization example](https://github.com/open-telemetry/opentelemetry-js/blob/v3.1.1/doc/3.x/migration-guide.md#-opentelemetrysdk-trace-node-package-removed)
+and [Node SDK configuration examples](https://github.com/open-telemetry/opentelemetry-js/blob/v3.1.1/doc/3.x/migration-guide.md#-opentelemetrysdk-node-api-changes).
+Initialize one SDK owner before application modules load. For the target
+application/runtime, verify async and remote parentage, actual export, custom
+instrumentation, and shutdown flushing before rollout. Keep the tested 2.x
+setup until those checks pass.

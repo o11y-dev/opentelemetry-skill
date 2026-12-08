@@ -104,29 +104,11 @@ opentelemetry-instrument \
 
 **Next**: Once your Python application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
-#### Node.js (Auto-Instrumentation SDK)
+#### Node.js (SDK 3.x, HTTP instrumentation)
 
-```javascript
-// tracing.js - Load BEFORE app code
-const { NodeTracerProvider } = require('@opentelemetry/sdk-trace-node');
-const { registerInstrumentations } = require('@opentelemetry/instrumentation');
-const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http');
-const { ExpressInstrumentation } = require('@opentelemetry/instrumentation-express');
-
-const provider = new NodeTracerProvider();
-provider.register();
-
-registerInstrumentations({
-  instrumentations: [
-    new HttpInstrumentation(),
-    new ExpressInstrumentation(),
-  ],
-});
-```
-
-```bash
-node -r ./tracing.js app.js
-```
+See the [JavaScript SDK 3.x compatibility and migration notes](javascript-otel3-readiness.md)
+for package/runtime requirements, breaking changes, and tagged upstream
+initialization examples.
 
 **Next**: Once your Node.js application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
@@ -289,8 +271,10 @@ span.set_attribute(SpanAttributes.SERVER_PORT, 5432)
 ### GenAI Semantic Conventions
 
 The `gen_ai.*` namespace covers Generative AI operations (LLM calls, embeddings, etc.).
-These conventions are **Development** and now live in the dedicated
-[GenAI repository](https://github.com/open-telemetry/semantic-conventions-genai).
+These conventions are **Development**. This guidance targets the standalone
+[GenAI v0.1.0 release](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0),
+which references core conventions v1.45.0. A published tag does not make these
+signals stable or mean that an installed instrumentor implements them.
 For native Python instrumentors, async/streaming lifetimes, agent/tool parentage,
 and content controls, see [Python GenAI guidance](python-instrumentation.md#async-streaming-and-tool-calls).
 Use a manual span only when another instrumentor does not already cover the call:
@@ -320,7 +304,7 @@ with tracer.start_as_current_span(f"chat {model}", kind=SpanKind.CLIENT) as span
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `gen_ai.provider.name` | string | Model/provider identity (`openai`, `anthropic`, `gcp.gen_ai`, `aws.bedrock`) |
+| `gen_ai.provider.name` | string | Model/provider identity (`openai`, `anthropic`, `gcp.gen_ai`, `aws.bedrock`); replaces deprecated `gen_ai.system` |
 | `gen_ai.operation.name` | string | Operation type (`chat`, `text_completion`, `embeddings`) |
 | `gen_ai.request.model` | string | Requested model name |
 | `gen_ai.response.model` | string | Actual model used (may differ from request) |
@@ -330,43 +314,107 @@ with tracer.start_as_current_span(f"chat {model}", kind=SpanKind.CLIENT) as span
 | `gen_ai.request.temperature` | double | Sampling temperature |
 | `gen_ai.response.finish_reasons` | string[] | Reason generation stopped |
 
-> ⚠️ **Stability note for skill orchestration spans**: the upstream proposal to
-> add `gen_ai.skill` spans and `gen_ai.skill.*` attributes is still open in
-> [semantic-conventions#3540](https://github.com/open-telemetry/semantic-conventions/issues/3540).
-> Do **not** assume those names are stable yet. If you need to observe an
-> internal skill lifecycle today, use an internal or experimental span name and
-> your own span-attribute namespace so the data can be remapped later without
-> breaking dashboards or stored queries.
+**Agent Skills (Development)**: v0.1.0 defines `gen_ai.skill.*` metadata and
+specialized `execute_tool` refinements for loading a skill, reading a skill
+resource, and running a skill command. These refine the tool span; they do not
+introduce a stable standalone `gen_ai.skill` span. Follow the
+[tagged tool definitions](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/execute-tool.md#agent-skills)
+for the applicable attributes and naming, including the skill name when available.
+Do not turn paths, arguments, or skill content into metric dimensions.
 
 ⚠️ **Cardinality warning**: `gen_ai.request.model` has bounded cardinality (~10-50 models) and is safe as a metric dimension. Do NOT use `gen_ai.request.messages` or response content as metric dimensions.
 
 **Token usage metrics (Development)**:
 
-The standard `gen_ai.client.token.usage` instrument is a **Histogram**, not a
-Counter. Only add manual metrics when the selected instrumentor does not already
-emit them. Record reported input/output counts separately; do not emit a second
-`total` series that a dashboard might sum with its components.
+For v0.1.0 inference, replace the legacy `gen_ai.client.token.usage` histogram
+with separate `gen_ai.client.inference.operation.input_tokens` and
+`gen_ai.client.inference.operation.output_tokens` **histograms**. Record each
+operation, including failures, using reported counts or zero when the response
+is missing or lacks usage. This histogram convention does **not** make unknown
+usage a known zero on spans or establish that a request was free.
+
+The separate `gen_ai.client.inference.usage.input_tokens` and `.output_tokens`
+**counters** accumulate known, strictly positive usage, including usage reported
+for failed operations. Use billable counts when the provider distinguishes them
+from used tokens. Counters require `gen_ai.token.modality`; use `unknown` when
+the modality cannot be determined. Cache-read/cache-write input and reasoning
+output counters are subsets, not additional totals; reasoning has no required
+modality dimension.
+
+Only fill gaps in the selected instrumentor's coverage. The following snippet
+assumes a provider that can report usage and an application-owned `meter`.
+Create the instruments once, then call `record_inference_tokens` once at the
+end of each logical inference operation (after streaming consumption, including
+on failure). Pass normalized provider counts or `None`, and a bounded error
+class/code when the operation fails. Never pass an exception message as a label.
 
 ```python
-token_usage = meter.create_histogram(
-    "gen_ai.client.token.usage", unit="{token}",
-    description="Number of input and output tokens used",
-    explicit_bucket_boundaries_advisory=[1, 4, 16, 64, 256, 1024, 4096, 16384,
-                                        65536, 262144, 1048576, 4194304, 16777216, 67108864],
-)
-if response.usage is not None:
-    for token_type, value in [("input", response.usage.prompt_tokens),
-                              ("output", response.usage.completion_tokens)]:
-        if value is not None:
-            token_usage.record(value, {
-                "gen_ai.provider.name": "openai", "gen_ai.operation.name": "chat",
-                "gen_ai.request.model": model, "gen_ai.token.type": token_type,
+buckets = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144,
+           1048576, 4194304, 16777216, 67108864]
+operation_tokens = {
+    direction: meter.create_histogram(
+        f"gen_ai.client.inference.operation.{direction}_tokens", unit="{token}",
+        explicit_bucket_boundaries_advisory=buckets,
+    ) for direction in ("input", "output")
+}
+usage_tokens = {
+    direction: meter.create_counter(
+        f"gen_ai.client.inference.usage.{direction}_tokens", unit="{token}",
+    ) for direction in ("input", "output")
+}
+
+def record_inference_tokens(input_tokens, output_tokens, *, model, error_type=None):
+    attributes = {
+        "gen_ai.provider.name": "openai", "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": model,
+    }
+    operation_attributes = dict(attributes)
+    if error_type is not None:
+        operation_attributes["error.type"] = error_type
+    for direction, value in (("input", input_tokens), ("output", output_tokens)):
+        operation_tokens[direction].record(
+            0 if value is None else value, operation_attributes,
+        )
+        if value is not None and value > 0:
+            usage_tokens[direction].add(value, {
+                **attributes, "gen_ai.token.modality": "unknown",
             })
 ```
 
-Source: [GenAI metric definitions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/gen-ai-metrics.md).
+Source: [v0.1.0 inference token definitions](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-token-metrics.md).
 
-> ⚠️ **Do not hard-code GenAI metrics to only `input` / `output` token classes.** The GenAI semantic conventions are expanding to cover finer-grained token accounting (for example cache-hit and reasoning tokens). Preserve unknown `gen_ai.token.type` values in telemetry pipelines and handle grouping in dashboards or collector transforms instead of dropping new categories.
+**Duration metrics also depend on the operation** (histograms, unit `s`):
+
+| Operation | v0.1.0 metric |
+|-----------|---------------|
+| Inference | `gen_ai.client.inference.duration` |
+| Embeddings | `gen_ai.client.embeddings.duration` |
+| Remote agent invocation | `gen_ai.client.invoke_agent.duration` |
+| Internal agent invocation | `gen_ai.invoke_agent.duration` |
+| Tool execution | `gen_ai.execute_tool.duration` |
+
+Use these rather than the generic `gen_ai.client.operation.duration` for the
+listed operations. See the [tagged metric index](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-metrics.md).
+Do not rename vendor-emitted legacy metrics or sum them with new instruments.
+
+For spans, v0.1.0 uses `gen_ai.usage.cache_write.input_tokens` in place of
+`gen_ai.usage.cache_creation.input_tokens`. Internal `invoke_agent` no longer
+requires provider identity and removes `gen_ai.agent.version`; avoid adding
+those attributes just to satisfy older guidance. Preserve older native fields
+when emitted, and pin transforms and dashboards to the actual emitter schema.
+
+**Content capture** remains off by default. A supporting instrumentor that
+exposes an environment control uses `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`:
+`NO_CONTENT` (default), `SPAN_ONLY`, `EVENT_ONLY`, or `SPAN_AND_EVENT`. Values
+should be case-insensitive; invalid values should fall back to `NO_CONTENT`.
+Verify support in the installed instrumentor: vendor-specific controls and older
+booleans are not aliases for this setting.
+
+Opted-in message/instruction attributes must use structured `AnyValue` values
+matching the upstream schemas, rather than JSON strings. Verify SDK, exporter,
+and backend support before enabling them; an older SDK is not made compatible
+by setting the environment variable. Keep content disabled when support or
+privacy controls are unverified. See [v0.1.0 content capture](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes).
 
 ### Declarative Configuration: Verify the Effective Resource via Emitted Telemetry
 
@@ -509,7 +557,7 @@ log-based events back into span views, prefer that over adding new span events.
 - **Official announcement stream**: watch the OpenTelemetry blog feed at `https://opentelemetry.io/blog/index.xml` for blog posts like the March 2026 deprecation announcement.
 - **Specification change stream**: watch the `open-telemetry/opentelemetry-specification` repository for OTEPs, release notes, and deprecation PRs affecting tracing, logs, and semantic conventions.
 - **Community migration feedback**: watch `open-telemetry/community` for follow-up discussions such as [community#3312](https://github.com/open-telemetry/community/issues/3312).
-- **Repository automation**: `.github/workflows/upstream-tier2.yml` runs the weekly digest, including the OpenTelemetry RSS feed, OTel-filtered CNCF posts, and upstream GitHub releases/issues. Feed failures are surfaced in the digest instead of hiding the gap; use that issue as the first place to review deprecations that may require doc updates.
+- **Repository automation**: `.github/workflows/upstream-tier1.yml` coordinates due weekly polling, including the OpenTelemetry RSS feed, OTel-filtered CNCF posts, and upstream GitHub releases/issues. Feed failures are surfaced in the digest instead of hiding the gap; use that issue as the first place to review deprecations that may require doc updates.
 
 ### Kubernetes Semantic Conventions (`release_candidate` in v1.30+)
 

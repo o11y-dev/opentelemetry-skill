@@ -246,6 +246,85 @@ Signing-processor canonicalization also changes in 0.162, invalidating older
 signatures. Verify the producer/verifier pair before upgrading an audit pipeline;
 see [security guidance](security.md#signed-telemetry).
 
+### Collector 0.166 upgrade checks
+
+Read both [Core 0.166](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)
+and [Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.166.0).
+Retain the 0.160/0.162 checks above when crossing those versions. The general
+canonical-component floor remains 0.153.0; these are release-specific migrations.
+
+**Prometheus configuration changes:**
+
+- The beta `exporter.prometheus.DisableResourceToTelemetryConversion` gate is
+  enabled by default. A nonempty legacy `resource_to_telemetry_conversion`
+  section is **rejected**, rather than silently ignored. Remove the entire
+  section and use an explicit `resource_constant_labels.included` allowlist.
+  Do not copy `enabled` or `exclude_service_attributes` into the new section;
+  use `included` / `excluded`. Avoid `included: ["*"]` and preserve the resource
+  attributes needed to distinguish concurrent metric producers.
+- A temporary transition can use
+  `--feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion`
+  with the legacy section. Do not combine legacy and new sections, even with
+  this rollback. Test and migrate queries before removing the rollback.
+- `add_metric_suffixes` is still accepted but **ignored**; `translation_strategy`
+  controls metric naming. Use `UnderscoreEscapingWithSuffixes` to retain classic
+  escaping and suffixes, or `UnderscoreEscapingWithoutSuffixes` when intentionally
+  migrating to suffix-free names. Validate actual names and label collisions at
+  the scrape endpoint before changing dashboards.
+- Remove `-exporter.prometheusexporter.DisableAddMetricSuffixes` from
+  `--feature-gates`: this gate is stable in 0.166 and disabling it causes a
+  startup error. Its removal is planned for 0.167, not 0.166.
+- The pull-based exporter does not use a sending queue. `sending_queue` is
+  deprecated; the opt-in `exporter.prometheus.DisableSendingQueue` gate rejects
+  it. Do not use a queue setting as evidence of durable Prometheus delivery.
+
+See the [tagged Prometheus configuration validator](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/exporter/prometheusexporter/config.go).
+
+#### Prometheus selective resource labels (0.160+)
+
+This complete configuration uses the migrated settings and is validated against
+0.160.0, 0.162.0, and 0.166.0. Its allowlist is a starting point: check producer
+identity, resource-to-label mapping, and existing datapoint labels in your fleet.
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+    spike_limit_mib: 32
+  batch: {}
+exporters:
+  prometheus:
+    endpoint: 127.0.0.1:8889
+    translation_strategy: UnderscoreEscapingWithSuffixes
+    resource_constant_labels:
+      included: [service.name, service.namespace, service.instance.id, deployment.environment.name]
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+```
+
+Validate with the pinned image's `validate --config=...` command. Configuration
+validation does not prove backend delivery, correct cumulative temporality, or
+correct totals across producer restarts; test emitted/scraped data separately.
+
+**Other relevant migration checks:**
+
+| Component | Required review |
+|---|---|
+| OpAMP **supervisor** | Replace `reports_remote_config` with `accepts_remote_config`, which enables both AcceptsRemoteConfig and ReportsRemoteConfig capabilities. The removed key fails supervisor configuration loading. This is a separate binary/configuration from the Collector OpAMP extension; validate it with the supervisor. |
+| Elasticsearch exporter | Defaults now retry more transport, bulk HTTP, and document errors with at-least-once semantics; HTTP client timeouts are always retried and that behavior cannot be reverted. Check duplicate handling and backend results. `retry.retry_on_document_status` no longer inherits `retry.retry_on_status`: to retain the previous default status codes, set **both** to `[429]`; if preserving a custom HTTP list, explicitly set the document list too. This does not revert every new retry behavior. |
+| Kafka receiver | Replace removed `partition_processing.max_buffered_batches` with `partition_processing.max_prefetch.batches`. Validate the receiver configuration in the target distribution. |
+| Configuration diagnostics | Review the [configuration-secret guidance](security.md#collector-0166-configuration-secrets) before enabling OpAMP raw-config reporting. |
+
 ### `cmd/builder` — New `init` Subcommand (Experimental)
 
 The `cmd/builder` (OCB) tool introduced an experimental **`init` subcommand** in v0.146.0 that scaffolds a new custom collector project with a starter `builder-config.yaml` and directory structure:

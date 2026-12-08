@@ -1,0 +1,26 @@
+{
+  "context": "Migrate manual inference telemetry to standalone GenAI v0.1.0 while retaining a mixed fleet's actual vendor schemas.",
+  "type": "weighted_checklist",
+  "checklist": [
+    {
+      "name": "Separates operation population from known usage",
+      "max_score": 30,
+      "description": "Uses separate gen_ai.client.inference.operation.input_tokens/output_tokens histograms with reported counts or zero for missing responses/usage, including failures and bounded error.type. Uses gen_ai.client.inference.usage.input_tokens/output_tokens counters only for known strictly positive billable counts, including failed operations with known usage; supplies gen_ai.token.modality or unknown. Missing span usage stays omitted and does not establish zero cost."
+    },
+    {
+      "name": "Prevents accounting duplication and preserves vendors",
+      "max_score": 25,
+      "description": "Does not rename native Copilot metrics or assume support for v0.1.0. Selects the actual emitter schema, does not add legacy and new series, sum usage across span types, or add cache/reasoning subsets to inclusive totals. Fills manual instrumentation gaps without duplicating instrumentor output."
+    },
+    {
+      "name": "Migrates operation and agent semantics accurately",
+      "max_score": 20,
+      "description": "Keeps the tagged release labelled Development. Uses operation-specific inference/embeddings/agent/tool durations, cache_write instead of cache_creation for new instrumentation, and does not require provider identity or gen_ai.agent.version on internal invocation. Describes Agent Skills as execute_tool refinements with gen_ai.skill metadata, not a new stable gen_ai.skill span."
+    },
+    {
+      "name": "Verifies content controls and structured values",
+      "max_score": 25,
+      "description": "Defaults to no content; explains NO_CONTENT, SPAN_ONLY, EVENT_ONLY, SPAN_AND_EVENT under OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT for supporting instrumentors. Verifies installed implementation instead of replacing native booleans blindly. Requires structured AnyValue content conforming to schemas, not JSON strings; checks SDK/exporter/backend support and privacy before opt-in."
+    }
+  ]
+}
