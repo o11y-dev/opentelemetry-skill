@@ -6,10 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Persistent upstream maintenance queue with evidence-based relevance, all-release discovery, mapped Git changes, retained checkbox reviews, coverage reporting, read-only previews, and recoverable publication state
+
+- Update existing Collector, Kubernetes, instrumentation, and security references for current releases; add focused native-agent evaluation scenarios.
+- Restore weekly RSS monitoring for OpenTelemetry posts and OTel-related CNCF posts, with bounded parsing, visible feed failures, and regression tests
+- Add Collector Contrib 0.162/Operator Kubernetes upgrade evaluation and OpenTelemetry JS 3.0 readiness guidance
+- Add Collector 0.166 migration guidance and evaluation for Prometheus gates/labels, supervisor settings, retry semantics, and secret redaction; validate examples and migration rejection cases against pinned Collector images.
+- Add developer-local observability routing for OTel Desktop Viewer, `otel-tui`, and OTel Front
+- Add scaled `signal_to_metrics` correctness guidance and regression coverage for producer identity, backend resource mapping, temporality, and dashboard aggregation
+
 ### Changed
+
+- Refreshed all coding-agent support surfaces, including Codex signal/privacy controls, Cursor delta-window handling, Copilot protocol differences, and OpenCode native/plugin boundaries.
+- Updated Python 1.45/0.66b0 migration guidance and released GenAI package inventory; corrected Pi repository and Codex/OpenCode watcher paths.
+- Align GenAI guidance with standalone v0.1.0: separate inference histograms and usage counters, operation-specific durations, cache-write/skill metadata, and opt-in structured content; preserve vendor-native schemas and validate the metric example in both Python baselines.
+- Document Cursor Enterprise native export and optional hook tracing from official sources; add a focused evaluation and align the Claude router with backend-specific temporality.
+- Audit AI vendor/project telemetry guidance from current source: distinguish native OTel from community hooks/plugins/backends, correct Codex and Qwen signals/privacy, document OpenCode V1/V2 plugin changes, and add upstream monitoring for the reviewed integrations
+- Add the three developer-viewer repositories to monthly upstream monitoring and map them to the playbook reference
+- Replace tentative JavaScript 3.x readiness notes with verified SDK 3.1.1/API 1.10.0 compatibility, concise migration checks, and tagged upstream initialization examples.
 - Replace upstream digest issue updates to overwrite issue body snapshots (instead of appending) while preserving idempotent no-op reruns on exact body matches
-- Add authoritative AI-agent eval coverage for the GenAI SemConv v1.41.0 tool-call span-naming requirement, alongside the skill/router guidance update
-- Bump published skill/package metadata versions for this update (`SKILL.md`, tile manifest, and marketplace plugin manifests)
+- Update GenAI guidance for the separate conventions repository, provider-versus-agent identity, histogram token usage, current content attributes, and execute-tool span naming
+- Refresh AI-agent telemetry guidance from current upstream documentation: Claude Code beta traces, Google-agent telemetry verification, Copilot namespace migration, and Codex mode-specific verification
+- Retain supported Gemini CLI telemetry and monitoring; distinguish Antigravity vendor hooks, unverified CLI/IDE OTLP export, and documented SDK tracing using first-party sources
+- Correct Claude native tool attributes and metric units, make source-side privacy/cardinality settings explicit, and keep optional community tooling out of mandatory evaluation criteria
+- Add current OpenTelemetry blog playbooks for Go compile-time instrumentation v1, GenAI observability, and OTel blueprints
+- Update instrumentation guidance from deprecated `gen_ai.system` to `gen_ai.provider.name` and document stable Go compile-time instrumentation as an alternative to eBPF and manual SDK work
+- Migrate Collector examples and evaluations to canonical component IDs and raise the compatibility floor to v0.153.0
+- Document sparse exporter-helper failure metrics and expand upstream watcher coverage for GenAI conventions and exporter helpers
+- Align Tessl skill and tile metadata at `0.5.3` for the next published release
 
 ## [1.3.0] - 2026-05-08
 
@@ -40,7 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [1.1.0] - 2026-03-11
 
 ### Added
-- Connectors reference (`references/connectors.md`): spanmetrics, servicegraph, routing, failover with stickiness requirements
+- Connectors reference (`references/connectors.md`): `span_metrics`, `service_graph`, routing, and failover with stickiness requirements
 - Kafka resiliency patterns, semconv v1.30+ guidance, config management, scaling guidance (Collector v0.147.0)
 - Upstream maintenance digest workflow (weekly automated scan of OTel issues, releases, and blog posts)
 - Cursor Marketplace plugin manifests

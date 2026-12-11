@@ -8,14 +8,19 @@ Security in observability systems is critical: telemetry data often contains sen
 
 1. [Data Redaction & Sanitization](#data-redaction--sanitization)
 2. [TLS & Encryption](#tls--encryption)
-3. [Authentication & Authorization](#authentication--authorization)
-4. [Extension Security](#extension-security)
-5. [Least Privilege & RBAC](#least-privilege--rbac)
-6. [Compliance Patterns](#compliance-patterns)
+3. [Platform-Specific TLS Configuration](#platform-specific-tls-configuration)
+4. [Authentication & Authorization](#authentication--authorization)
+5. [Extension Security](#extension-security)
+6. [Least Privilege & RBAC](#least-privilege--rbac)
+7. [Compliance Patterns](#compliance-patterns)
 
 ---
 
 ## Data Redaction & Sanitization
+
+Agent prompt flags do not cover every payload: responses, raw API bodies, tool
+arguments/results, guardian assessments, and identity have separate controls.
+Inspect each signal before shared export; see [agent privacy controls](ai-agents.md).
 
 ### The PII Problem
 
@@ -26,6 +31,8 @@ Telemetry data frequently captures sensitive information:
 - **Custom attributes**: Credit card numbers, SSNs, phone numbers
 
 **Regulation**: GDPR, CCPA, PCI-DSS, HIPAA mandate PII protection.
+
+> ⚠️ **Java auto-instrumentation logging capture (v2.30.0+)**: `opentelemetry-java-instrumentation` added `captureTemplate` and `captureArguments` options for additional logging libraries, which can export raw log message templates and parameters (`log.body.template`, `log.body.parameters`). Keep these disabled unless you have explicit redaction controls and data-governance approval.
 
 ### Redaction Strategies
 
@@ -297,6 +304,57 @@ spec:
 
 ---
 
+## Platform-Specific TLS Configuration
+
+Different deployment environments require different approaches to certificate management, storage, and rotation. This section provides platform-specific guidance for configuring TLS/mTLS in your OpenTelemetry collector setup.
+
+### Kubernetes: Secrets and Certificate Automation
+
+For Kubernetes deployments, mount collector certificates from Kubernetes Secrets and automate certificate issuance with your platform's PKI tooling:
+
+- **Storage**: Mount TLS certificates from Kubernetes Secrets
+- **Renewal**: Use cert-manager, an external secrets operator, or your managed Kubernetes certificate workflow for rotation
+- **Collector wiring**: See [setup-kubernetes.md](setup-kubernetes.md) for Kubernetes deployment patterns; use the Secret volume pattern shown above for TLS material
+
+**Quick reference**: The Kubernetes example above shows the Deployment referencing a Secret-backed certificate volume. Add cert-manager `Certificate`/`Issuer` resources only if your cluster already uses cert-manager.
+
+### AWS ECS: Secrets Manager & IAM
+
+For ECS deployments, leverage AWS Secrets Manager for certificate management:
+
+- **Certificate storage**: AWS Secrets Manager (encrypted with KMS)
+- **Credential injection**: Environment variables or task role assumptions
+- **Rotation**: Native AWS Secrets rotation policies
+- **IAM policy**: Grant ECS task role `secretsmanager:GetSecretValue` on the secret ARN
+- **Detailed setup**: See [setup-ecs.md](setup-ecs.md) for task definition configuration, IAM role binding, and cross-account certificate access patterns
+
+**Quick reference**: ECS task definitions can pull certificates from Secrets Manager and inject them into container environment variables or volume mounts.
+
+### Docker: Secrets & Volume Mounts
+
+For Docker Compose or Docker Swarm deployments:
+
+- **Certificate storage**: Docker secrets (Swarm) or volume-mounted files
+- **Volume mounting**: `/etc/otel/certs` directory with read-only permissions
+- **Ownership**: Run collector as non-root user (UID 10001) with restrictive file permissions
+- **Detailed setup**: See [setup-docker.md](setup-docker.md) for Compose configurations, Swarm secret definitions, and secure volume mounting patterns
+
+**Quick reference**: Docker secrets are mounted at `/run/secrets/` in Swarm mode, or use volume mounts with `./certs:/etc/otel/certs:ro`.
+
+### Standalone VM: Filesystem-Based Management
+
+For on-premises or VM-based deployments:
+
+- **Certificate storage**: Filesystem at `/etc/otel/certs/` with restricted permissions (`0600` for keys, `0644` for certs)
+- **Rotation**: Implement certificate rotation via cron jobs or configuration management tools (Ansible, Chef, Puppet)
+- **Ownership**: Ensure files are owned by the collector service user (e.g., `otel:otel`)
+- **Monitoring**: Track certificate expiration dates and send alerts
+- **Detailed setup**: See [setup-vm.md](setup-vm.md) for self-hosted CA management, systemd service configuration, and automated renewal scripts
+
+**Quick reference**: Use OpenSSL or Let's Encrypt client to generate and renew certificates; update collector config and reload service when certificates rotate.
+
+---
+
 ## Authentication & Authorization
 
 ### Bearer Token Authentication
@@ -459,7 +517,7 @@ go tool pprof http://localhost:1777/debug/pprof/heap
 
 ### Kubernetes ServiceAccount
 
-The collector requires specific RBAC permissions for k8sattributes processor:
+The collector requires specific RBAC permissions for k8s_attributes processor:
 
 ```yaml
 apiVersion: v1
@@ -532,6 +590,25 @@ spec:
 ---
 
 ## Compliance Patterns
+
+### Signed telemetry
+
+Collector Contrib 0.162 changes the signing processor's typed-value
+canonicalization and adds `audit.integrity.signer`. Existing signatures can become
+invalid across versions. Test verification of old and new records with the exact
+producer/verifier versions before changing an audit pipeline. See the
+[tagged release](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.162.0).
+
+### Collector 0.166 configuration secrets
+
+[Core 0.166](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)
+adds redaction for OpAMP `reports_raw_config` snapshots, including values under
+disabled sections, plus TPM auth and URI-password diagnostics.
+[Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.166.0)
+also makes specific component credentials opaque. Prefer secret providers over
+inline values, restrict diagnostic/config-report access, and verify redaction
+with synthetic secrets in the exact build before enabling reporting. These fixes
+do not guarantee that arbitrary configuration fields or telemetry are secret-safe.
 
 ### GDPR Compliance
 

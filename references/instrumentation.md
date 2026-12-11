@@ -40,6 +40,34 @@ Instrumentation is the process of adding observability to application code. This
 - `fraud_detection` spans with risk scores
 - `inventory_check` spans with SKU and quantity
 
+### Go compile-time instrumentation
+
+For Go services that can be rebuilt, the stable Go Compile-Time Instrumentation
+v1 project provides a third option between manual SDK work and out-of-process
+eBPF instrumentation:
+
+- Run `otelc go build` instead of `go build`; the tool injects instrumentation
+  through the Go toolchain's `-toolexec` mechanism.
+- It can cover supported standard-library and dependency packages without source
+  changes, including `net/http`, `database/sql`, gRPC, Redis, and Go runtime
+  metrics.
+- Prefer compile-time instrumentation when the fleet can rebuild binaries and
+  needs repeatable CI/CD rollout. Prefer eBPF when binaries cannot be rebuilt,
+  and manual instrumentation when domain-specific spans or unsupported
+  libraries are required.
+- Confirm the supported-library list and emitted semantic conventions for the
+  installed release; coverage is intentionally narrower than the whole Go
+  ecosystem and expands over time.
+
+[Go compile-time instrumentation 1.1](https://github.com/open-telemetry/opentelemetry-go-compile-instrumentation/releases/tag/v1.1.0): Non-streaming Anthropic instrumentation is not streaming coverage. Test SIGTERM flush and propagation in the rebuilt binary; do not assume eBPF has the same support contract.
+
+For eBPF probes, inspect resolved module versions and local `replace` directives
+before selecting offsets. For compile-time hooks, rebuild and test import cycles
+and emitted SDK resource attributes.
+
+See the [Go compile-time instrumentation v1 announcement](https://opentelemetry.io/blog/2026/go-compile-time-instrumentation-v1/)
+and the [supported libraries](https://opentelemetry.io/docs/zero-code/go/compile-time/supported-libraries/).
+
 ### Auto-Instrumentation Setup
 
 #### Java (OpenTelemetry Java Agent)
@@ -55,7 +83,13 @@ java -javaagent:opentelemetry-javaagent.jar \
      -jar myapp.jar
 ```
 
+**Next**: Once your Java application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
+
 #### Python (opentelemetry-instrument)
+
+For versioned setup, framework ownership, Python 1.44 migration, and async/streaming
+GenAI examples, read [python-instrumentation.md](python-instrumentation.md). Choose
+one SDK/bootstrap owner; do not combine this launcher with duplicate manual setup.
 
 ```bash
 pip install opentelemetry-distro opentelemetry-exporter-otlp
@@ -68,29 +102,15 @@ opentelemetry-instrument \
     python app.py
 ```
 
-#### Node.js (Auto-Instrumentation SDK)
+**Next**: Once your Python application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
-```javascript
-// tracing.js - Load BEFORE app code
-const { NodeTracerProvider } = require('@opentelemetry/sdk-trace-node');
-const { registerInstrumentations } = require('@opentelemetry/instrumentation');
-const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http');
-const { ExpressInstrumentation } = require('@opentelemetry/instrumentation-express');
+#### Node.js (SDK 3.x, HTTP instrumentation)
 
-const provider = new NodeTracerProvider();
-provider.register();
+See the [JavaScript SDK 3.x compatibility and migration notes](javascript-otel3-readiness.md)
+for package/runtime requirements, breaking changes, and tagged upstream
+initialization examples.
 
-registerInstrumentations({
-  instrumentations: [
-    new HttpInstrumentation(),
-    new ExpressInstrumentation(),
-  ],
-});
-```
-
-```bash
-node -r ./tracing.js app.js
-```
+**Next**: Once your Node.js application is instrumented, see [setup-kubernetes.md](setup-kubernetes.md), [setup-ecs.md](setup-ecs.md), [setup-docker.md](setup-docker.md), or [setup-vm.md](setup-vm.md) to deploy the OpenTelemetry Collector.
 
 ### Manual Instrumentation
 
@@ -185,6 +205,14 @@ public class PaymentService {
 
 **Semantic Conventions** are the OpenTelemetry "type system"—standardized attribute names that ensure data consistency across languages and vendors.
 
+[SemConv 1.44](https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.44.0)
+changes browser Web Vital field placement and Kubernetes paging metric names,
+and models memory usage as UpDownCounters. Audit emitted data and queries before
+renaming fields; the convention release does not upgrade an instrumentor.
+[Specification 1.61](https://github.com/open-telemetry/opentelemetry-specification/releases/tag/v1.61.0)
+adds View matching and nested attribute depth behavior and stabilizes Prometheus
+resource-label configuration. SDK implementation support must be checked separately.
+
 ### Why They Matter
 
 ❌ **Without conventions**:
@@ -205,7 +233,7 @@ public class PaymentService {
 | **Messaging** | `messaging.system`, `messaging.destination`, `messaging.operation` | `messaging.system = "kafka"` |
 | **Network** | `network.protocol.name`, `network.protocol.version` | `network.protocol.name = "http"` |
 | **Cloud** | `cloud.provider`, `cloud.platform`, `cloud.region` | `cloud.provider = "aws"` |
-| **GenAI** | `gen_ai.system`, `gen_ai.operation.name`, `gen_ai.request.model` | `gen_ai.system = "openai"` |
+| **GenAI** | `gen_ai.provider.name`, `gen_ai.operation.name`, `gen_ai.request.model` | `gen_ai.provider.name = "openai"` |
 | **Events** | `event.name`, structured log body | `event.name = "user.login"` |
 
 ### HTTP Semantic Conventions
@@ -240,24 +268,35 @@ span.set_attribute(SpanAttributes.SERVER_ADDRESS, "db.example.com")
 span.set_attribute(SpanAttributes.SERVER_PORT, 5432)
 ```
 
-### GenAI Semantic Conventions (v1.27.0+)
+### GenAI Semantic Conventions
 
-The `gen_ai/` namespace covers Generative AI operations (LLM calls, embeddings, etc.):
+The `gen_ai.*` namespace covers Generative AI operations (LLM calls, embeddings, etc.).
+These conventions are **Development**. This guidance targets the standalone
+[GenAI v0.1.0 release](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0),
+which references core conventions v1.45.0. A published tag does not make these
+signals stable or mean that an installed instrumentor implements them.
+For native Python instrumentors, async/streaming lifetimes, agent/tool parentage,
+and content controls, see [Python GenAI guidance](python-instrumentation.md#async-streaming-and-tool-calls).
+Use a manual span only when another instrumentor does not already cover the call:
 
 ```python
 # Instrumenting an LLM API call (e.g., OpenAI Chat Completions)
-with tracer.start_as_current_span("chat.completion") as span:
-    span.set_attribute("gen_ai.system", "openai")           # ai system identifier
+from opentelemetry.trace import SpanKind
+
+model = "gpt-4o"
+with tracer.start_as_current_span(f"chat {model}", kind=SpanKind.CLIENT) as span:
+    span.set_attribute("gen_ai.provider.name", "openai")     # model/provider identity
     span.set_attribute("gen_ai.operation.name", "chat")     # "chat", "text_completion", "embeddings"
-    span.set_attribute("gen_ai.request.model", "gpt-4o")    # requested model
+    span.set_attribute("gen_ai.request.model", model)    # requested model
     span.set_attribute("gen_ai.request.max_tokens", 1024)
     span.set_attribute("gen_ai.request.temperature", 0.7)
 
     response = client.chat.completions.create(...)
 
     span.set_attribute("gen_ai.response.model", response.model)     # actual model used
-    span.set_attribute("gen_ai.usage.input_tokens", response.usage.prompt_tokens)
-    span.set_attribute("gen_ai.usage.output_tokens", response.usage.completion_tokens)
+    if response.usage is not None:  # unavailable usage is unknown, not zero
+        span.set_attribute("gen_ai.usage.input_tokens", response.usage.prompt_tokens)
+        span.set_attribute("gen_ai.usage.output_tokens", response.usage.completion_tokens)
     span.set_attribute("gen_ai.response.finish_reasons", [response.choices[0].finish_reason])
 ```
 
@@ -265,7 +304,7 @@ with tracer.start_as_current_span("chat.completion") as span:
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `gen_ai.system` | string | AI provider (`openai`, `anthropic`, `vertex_ai`, `aws_bedrock`) |
+| `gen_ai.provider.name` | string | Model/provider identity (`openai`, `anthropic`, `gcp.gen_ai`, `aws.bedrock`); replaces deprecated `gen_ai.system` |
 | `gen_ai.operation.name` | string | Operation type (`chat`, `text_completion`, `embeddings`) |
 | `gen_ai.request.model` | string | Requested model name |
 | `gen_ai.response.model` | string | Actual model used (may differ from request) |
@@ -275,35 +314,107 @@ with tracer.start_as_current_span("chat.completion") as span:
 | `gen_ai.request.temperature` | double | Sampling temperature |
 | `gen_ai.response.finish_reasons` | string[] | Reason generation stopped |
 
-> ⚠️ **Stability note for skill orchestration spans**: the upstream proposal to
-> add `gen_ai.skill` spans and `gen_ai.skill.*` attributes is still open in
-> [semantic-conventions#3540](https://github.com/open-telemetry/semantic-conventions/issues/3540).
-> Do **not** assume those names are stable yet. If you need to observe an
-> internal skill lifecycle today, use an internal or experimental span name and
-> your own span-attribute namespace so the data can be remapped later without
-> breaking dashboards or stored queries.
+**Agent Skills (Development)**: v0.1.0 defines `gen_ai.skill.*` metadata and
+specialized `execute_tool` refinements for loading a skill, reading a skill
+resource, and running a skill command. These refine the tool span; they do not
+introduce a stable standalone `gen_ai.skill` span. Follow the
+[tagged tool definitions](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/execute-tool.md#agent-skills)
+for the applicable attributes and naming, including the skill name when available.
+Do not turn paths, arguments, or skill content into metric dimensions.
 
 ⚠️ **Cardinality warning**: `gen_ai.request.model` has bounded cardinality (~10-50 models) and is safe as a metric dimension. Do NOT use `gen_ai.request.messages` or response content as metric dimensions.
 
-**Token cost metrics**:
+**Token usage metrics (Development)**:
+
+For v0.1.0 inference, replace the legacy `gen_ai.client.token.usage` histogram
+with separate `gen_ai.client.inference.operation.input_tokens` and
+`gen_ai.client.inference.operation.output_tokens` **histograms**. Record each
+operation, including failures, using reported counts or zero when the response
+is missing or lacks usage. This histogram convention does **not** make unknown
+usage a known zero on spans or establish that a request was free.
+
+The separate `gen_ai.client.inference.usage.input_tokens` and `.output_tokens`
+**counters** accumulate known, strictly positive usage, including usage reported
+for failed operations. Use billable counts when the provider distinguishes them
+from used tokens. Counters require `gen_ai.token.modality`; use `unknown` when
+the modality cannot be determined. Cache-read/cache-write input and reasoning
+output counters are subsets, not additional totals; reasoning has no required
+modality dimension.
+
+Only fill gaps in the selected instrumentor's coverage. The following snippet
+assumes a provider that can report usage and an application-owned `meter`.
+Create the instruments once, then call `record_inference_tokens` once at the
+end of each logical inference operation (after streaming consumption, including
+on failure). Pass normalized provider counts or `None`, and a bounded error
+class/code when the operation fails. Never pass an exception message as a label.
+
 ```python
-# Use metrics to track token usage for cost attribution
-token_counter = meter.create_counter(
-    "gen_ai.client.token.usage",
-    unit="{token}",
-    description="Number of tokens used in GenAI operations",
-)
-token_counter.add(
-    response.usage.total_tokens,
-    {
-        "gen_ai.system": "openai",
-        "gen_ai.operation.name": "chat",
-        "gen_ai.token.type": "total",  # Common values include total/input/output; cache/reasoning buckets may appear as semantic conventions evolve
+buckets = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144,
+           1048576, 4194304, 16777216, 67108864]
+operation_tokens = {
+    direction: meter.create_histogram(
+        f"gen_ai.client.inference.operation.{direction}_tokens", unit="{token}",
+        explicit_bucket_boundaries_advisory=buckets,
+    ) for direction in ("input", "output")
+}
+usage_tokens = {
+    direction: meter.create_counter(
+        f"gen_ai.client.inference.usage.{direction}_tokens", unit="{token}",
+    ) for direction in ("input", "output")
+}
+
+def record_inference_tokens(input_tokens, output_tokens, *, model, error_type=None):
+    attributes = {
+        "gen_ai.provider.name": "openai", "gen_ai.operation.name": "chat",
+        "gen_ai.request.model": model,
     }
-)
+    operation_attributes = dict(attributes)
+    if error_type is not None:
+        operation_attributes["error.type"] = error_type
+    for direction, value in (("input", input_tokens), ("output", output_tokens)):
+        operation_tokens[direction].record(
+            0 if value is None else value, operation_attributes,
+        )
+        if value is not None and value > 0:
+            usage_tokens[direction].add(value, {
+                **attributes, "gen_ai.token.modality": "unknown",
+            })
 ```
 
-> ⚠️ **Do not hard-code GenAI metrics to only `input` / `output` token classes.** The GenAI semantic conventions are expanding to cover finer-grained token accounting (for example cache-hit and reasoning tokens). Preserve unknown `gen_ai.token.type` values in telemetry pipelines and handle grouping in dashboards or collector transforms instead of dropping new categories.
+Source: [v0.1.0 inference token definitions](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-token-metrics.md).
+
+**Duration metrics also depend on the operation** (histograms, unit `s`):
+
+| Operation | v0.1.0 metric |
+|-----------|---------------|
+| Inference | `gen_ai.client.inference.duration` |
+| Embeddings | `gen_ai.client.embeddings.duration` |
+| Remote agent invocation | `gen_ai.client.invoke_agent.duration` |
+| Internal agent invocation | `gen_ai.invoke_agent.duration` |
+| Tool execution | `gen_ai.execute_tool.duration` |
+
+Use these rather than the generic `gen_ai.client.operation.duration` for the
+listed operations. See the [tagged metric index](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-metrics.md).
+Do not rename vendor-emitted legacy metrics or sum them with new instruments.
+
+For spans, v0.1.0 uses `gen_ai.usage.cache_write.input_tokens` in place of
+`gen_ai.usage.cache_creation.input_tokens`. Internal `invoke_agent` no longer
+requires provider identity and removes `gen_ai.agent.version`; avoid adding
+those attributes just to satisfy older guidance. Preserve older native fields
+when emitted, and pin transforms and dashboards to the actual emitter schema.
+
+**Content capture** remains off by default. A supporting instrumentor that
+exposes an environment control uses `OTEL_INSTRUMENTATION_GENAI_CAPTURE_CONTENT`:
+`NO_CONTENT` (default), `SPAN_ONLY`, `EVENT_ONLY`, or `SPAN_AND_EVENT`. Values
+should be case-insensitive; invalid values should fall back to `NO_CONTENT`.
+Verify support in the installed instrumentor: vendor-specific controls and older
+booleans are not aliases for this setting.
+
+Opted-in message/instruction attributes must use structured `AnyValue` values
+matching the upstream schemas, rather than JSON strings. Verify SDK, exporter,
+and backend support before enabling them; an older SDK is not made compatible
+by setting the environment variable. Keep content disabled when support or
+privacy controls are unverified. See [v0.1.0 content capture](https://github.com/open-telemetry/semantic-conventions-genai/blob/v0.1.0/docs/gen-ai/gen-ai-spans.md#recording-content-on-attributes).
 
 ### Declarative Configuration: Verify the Effective Resource via Emitted Telemetry
 
@@ -313,44 +424,36 @@ When an SDK is initialized from **declarative configuration**, there is not yet 
 - Keep critical resource attributes (`service.name`, `deployment.environment.name`, ownership tags) explicit in config instead of relying on implicit detector merge order.
 - Verify the effective `Resource` through emitted telemetry, collector debug output, or integration tests — not by assuming the SDK exposes a post-merge resource object.
 - If you need downstream routing or access control based on resource attributes, test the serialized OTLP output end to end before promoting a declarative config change.
+- For OpenTelemetry Java agent 2.30+, prefer the current `ConfigProvider`/`DeclarativeConfigBridge` path for experimental declarative configuration; older `ConfigProperties` bridge APIs are compatibility layers and are being removed in a future major release.
 
 ### Events Semantic Conventions (v1.32.0+)
 
-**Events** are a specialized log sub-type with a required `event.name` attribute, used for structured domain events (as distinct from free-text log messages).
+Events are named log records. In **Python 1.44+**, use `LogRecord.event_name`;
+setting only `attributes["event.name"]` does not populate that OTLP field.
 
 ```python
-# Using the Python logging bridge (recommended pattern for events)
-import logging
-from opentelemetry.sdk.logs import LoggerProvider
-from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
+from opentelemetry._logs import LogRecord
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
 
-# Configure logger provider
 logger_provider = LoggerProvider()
-logger_provider.add_log_record_processor(
-    BatchLogRecordProcessor(OTLPLogExporter())
-)
-
-# Get an OTel-aware logger
+logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
 otel_logger = logger_provider.get_logger("my-service", version="1.0.0")
-
-# Emit a structured event: set event.name as a structured attribute
-# The standard way to emit events varies by SDK version.
-# Use the OTTL transform processor in the collector to normalize
-# custom log records to events by adding event.name:
+try:
+    # Emit while the application's intended span is current to capture its IDs.
+    otel_logger.emit(LogRecord(event_name="user.login", attributes={"auth.method": "oauth2"}))
+finally:
+    logger_provider.force_flush(timeout_millis=5000)
+    logger_provider.shutdown()
 ```
 
-```yaml
-# Collector: promote structured log records to events via transform
-processors:
-  transform:
-    log_statements:
-      - context: log
-        statements:
-          # Any log record with a "type" attribute becomes an event
-          - set(attributes["event.name"], attributes["type"]) where attributes["type"] != nil
-          - delete_key(attributes, "type") where attributes["event.name"] != nil
-```
+Own providers at application lifetime, not per request. See the
+[executable trace-correlated example](../examples/python_telemetry.py) and
+[Python migration notes](python-instrumentation.md#python-144-migration-notes).
+For legacy producers, map event names to the actual log event-name field only
+when supported by the target Collector/backend; an attribute alias is not a
+substitute for checking serialized OTLP.
 
 **Alternative: Java SDK Event API (SDK 1.40.0+)**
 
@@ -374,7 +477,7 @@ emitter.emit("user.login",                // event.name
 ```
 
 **Key Event rules**:
-- `event.name` is **required** and must be a low-cardinality, dot-separated namespace string (e.g., `user.login`, `order.placed`, `payment.failed`)
+- The event name is **required** (`event_name` in Python/OTLP); use a low-cardinality, dot-separated namespace string (e.g., `user.login`, `order.placed`, `payment.failed`)
 - Event names follow the `<domain>.<action>` pattern
 - Events are **not** free-text log messages — use structured attributes for all data
 - Events are correlated to traces via the active span context (trace_id, span_id)
@@ -454,11 +557,11 @@ log-based events back into span views, prefer that over adding new span events.
 - **Official announcement stream**: watch the OpenTelemetry blog feed at `https://opentelemetry.io/blog/index.xml` for blog posts like the March 2026 deprecation announcement.
 - **Specification change stream**: watch the `open-telemetry/opentelemetry-specification` repository for OTEPs, release notes, and deprecation PRs affecting tracing, logs, and semantic conventions.
 - **Community migration feedback**: watch `open-telemetry/community` for follow-up discussions such as [community#3312](https://github.com/open-telemetry/community/issues/3312).
-- **Repository automation**: this repository's weekly maintenance workflow (`.github/workflows/otel-upstream-maintenance.yml`) already fetches the OpenTelemetry blog RSS feed and upstream risk signals; use its digest issue as the first place to review deprecations that may require doc updates.
+- **Repository automation**: `.github/workflows/upstream-tier1.yml` coordinates due weekly polling, including the OpenTelemetry RSS feed, OTel-filtered CNCF posts, and upstream GitHub releases/issues. Feed failures are surfaced in the digest instead of hiding the gap; use that issue as the first place to review deprecations that may require doc updates.
 
 ### Kubernetes Semantic Conventions (`release_candidate` in v1.30+)
 
-The `k8s.*` attribute namespace has been promoted to **`release_candidate`** stability ([semantic-conventions#3380](https://github.com/open-telemetry/semantic-conventions/issues/3380)), meaning attribute names are stable and backend support is expected. This makes it safe to rely on these names in production instrumentation and collector enrichment (via `k8sattributes` processor).
+The `k8s.*` attribute namespace has been promoted to **`release_candidate`** stability ([semantic-conventions#3380](https://github.com/open-telemetry/semantic-conventions/issues/3380)), meaning attribute names are stable and backend support is expected. This makes it safe to rely on these names in production instrumentation and collector enrichment (via `k8s_attributes` processor).
 
 **Cardinality guidance for k8s attributes as metric dimensions**:
 
@@ -475,10 +578,10 @@ The `k8s.*` attribute namespace has been promoted to **`release_candidate`** sta
 
 > ⚠️ **Node-level cardinality**: In clusters with >100 nodes, `k8s.node.name` exceeds the Rule of 100. Avoid using it as a metric dimension in large clusters; use it in traces/logs for per-node debugging instead.
 
-**Recommended attributes for k8s-enriched metrics** (via `k8sattributes` processor):
+**Recommended attributes for k8s-enriched metrics** (via `k8s_attributes` processor):
 ```yaml
 processors:
-  k8sattributes:
+  k8s_attributes:
     auth_type: "serviceAccount"
     extract:
       metadata:
@@ -767,6 +870,16 @@ app.use((req, res, next) => {
 
 ## Version-Specific Notes
 
+### Go SDK 1.47
+
+[Go 1.47](https://github.com/open-telemetry/opentelemetry-go/releases/tag/v1.47.0): Review nested attribute depth (default 64) and `PeriodicReader` batch-size configuration. Experimental probability sampling/binding APIs do not become stable through a core release.
+
+### Java SDK 1.66 and instrumentation 2.32
+
+[Java SDK 1.66](https://github.com/open-telemetry/opentelemetry-java/releases/tag/v1.66.0): Test OTLP HTTP `Retry-After`, mTLS with platform trust stores, and avoid mixing a key manager with an explicit SSL context. Exporter-request suppression should prevent recursive instrumentation.
+
+[Java instrumentation 2.32](https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/tag/v2.32.0): Targets SDK 1.66. Custom GenAI getters require `isRequestStreaming`; JMX SPI implementations require `getMetricNames()`. Review messaging-header selector and query-capture deprecations before a 3.x migration. A preview is not stable 3.x.
+
 ### Go SDK 1.40.0+
 
 ⚠️ **Non-Backward-Compatible Change**: Go SDK version 1.40.0 includes breaking changes to sampling and propagation behavior. If upgrading from an earlier version:
@@ -779,6 +892,9 @@ app.use((req, res, next) => {
 **Recommendation**: Pin dependencies to a specific minor version or upgrade all services together to 1.40.x+.
 
 ### Python SDK 1.40.0+
+
+For 1.44/1.45 migration, GenAI package selection, and FastAPI ownership, use the
+[Python reference](python-instrumentation.md).
 
 - **Logging bridge change**: `opentelemetry-sdk` now deprecates `LoggingHandler` in favor of `opentelemetry-instrumentation-logging`. Prefer the instrumentation package for stdlib logging bridge setups on new deployments.
 - **Pin GenAI packages together**: `opentelemetry-instrumentation-langchain` and `opentelemetry-semantic-conventions-ai` must be tested and pinned together. [semantic-conventions#3520](https://github.com/open-telemetry/semantic-conventions/issues/3520) reports import errors for mismatched versions (`0.53.0` + `0.4.15`).
@@ -854,6 +970,26 @@ See the [OTel blog post on complex attribute types](https://opentelemetry.io/blo
   - TypeScript: https://opentelemetry.io/docs/languages/js/
 - **Auto-Instrumentation**: https://opentelemetry.io/docs/zero-code/
 - **Registry (Instrumentation Libraries)**: https://opentelemetry.io/ecosystem/registry/
+
+---
+
+## Next Steps: Deploy the Collector
+
+After instrumenting your application with the OpenTelemetry SDK, the next step is to deploy an OpenTelemetry Collector to receive, process, and export telemetry data to your observability backend.
+
+Choose a deployment option based on your infrastructure:
+
+- **[Kubernetes](setup-kubernetes.md)** — Deploy the collector as a sidecar, daemonset, or standalone service in a Kubernetes cluster
+- **[AWS ECS](setup-ecs.md)** — Deploy the collector as an ECS task or sidecar container in AWS ECS
+- **[Docker](setup-docker.md)** — Run the collector as a container in Docker Compose or standalone Docker
+- **[Standalone VM](setup-vm.md)** — Deploy the collector directly on a Linux/Windows VM or host machine
+- **[Setup Index](setup-index.md)** — Compare all deployment options and choose the right one for your environment
+
+Each guide includes:
+- Collector installation and configuration
+- OTLP receiver setup to accept telemetry from your instrumented applications
+- Exporter configuration for your observability backend (Datadog, New Relic, Grafana Cloud, etc.)
+- Common troubleshooting steps
 
 ---
 

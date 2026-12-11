@@ -1,23 +1,9 @@
 # Skill-to-upstream mapping.
 #
-# Binds skill reference files in this repository to upstream paths in the
-# OpenTelemetry organization. When the upstream watcher workflows see a change
-# to a path in `watches[].paths`, the corresponding skill entry is flagged for
-# review.
-#
-# Schema:
-#   version:        integer schema version
-#   mappings[]:
-#     skill:        path to the skill reference file (relative to repo root)
-#     topics:       optional free-form tags surfaced in digests
-#     priority:     optional ("critical" elevates into the Tier-0 lane)
-#     watches[]:
-#       repo:       "owner/name" of the upstream repository
-#       paths:      list of glob patterns (minimatch syntax) to match against
-#                   the per-commit compare file list
-#
-# Globs are matched with minimatch defaults plus `matchBase: true` so a pattern
-# like `CHANGELOG.md` matches at any depth.
+# Paths are active Git tree-diff watches. Broad README/docs/src watches also
+# require a topic or identifier taught by the mapped reference to match.
+# Critical watches are polled daily; candidate urgency comes from evidence.
+# Membership lives in repos.json; unmatched path globs are reported as gaps.
 
 version: 1
 mappings:
@@ -75,12 +61,22 @@ mappings:
     priority: critical
     topics: [gen_ai, agents, llm]
     watches:
+      - repo: open-telemetry/opentelemetry-python-genai
+        paths: ["instrumentation/**", "util/**", "README.md"]
+      - repo: open-telemetry/semantic-conventions-genai
+        paths:
+          - "model/**"
+          - "docs/**"
+          - "README.md"
+          - "CHANGELOG.md"
       - repo: open-telemetry/semantic-conventions
         paths:
           - "model/gen-ai/**"
           - "docs/gen-ai/**"
+          - "CHANGELOG.md"
       - repo: open-telemetry/community
         paths:
+          - "projects/gen-ai.md"
           - "projects/gen-ai/**"
       - repo: github/copilot-cli
         paths:
@@ -94,16 +90,13 @@ mappings:
           - "CHANGELOG.md"
           - "aider/**"
           - "docs/**"
-      - repo: anysphere/cursor-wiki
-        paths:
-          - "**/*.md"
-          - "docs/**"
       - repo: anomalyco/opencode
         paths:
           - "README.md"
           - "CHANGELOG.md"
-          - "docs/**"
-          - "src/**"
+          - "packages/opencode/src/session/**"
+          - "packages/opencode/src/config/**"
+          - "packages/web/src/content/docs/**"
           - "package.json"
       - repo: DEVtheOPS/opencode-plugin-otel
         paths:
@@ -111,20 +104,41 @@ mappings:
           - "CHANGELOG.md"
           - "src/**"
           - "package.json"
+      - repo: o11y-dev/opentelemetry-hooks
+        paths:
+          - "README.md"
+          - "CHANGELOG.md"
+          - "**/*.py"
+          - "plugin/**"
+          - "examples/**"
+      - repo: tobilg/ai-observer
+        paths:
+          - "README.md"
+          - "CHANGELOG.md"
+          - "docs/**"
+          - "**/*.go"
+      - repo: ColeMurray/claude-code-otel
+        paths:
+          - "README.md"
+          - "CLAUDE_OBSERVABILITY.md"
+          - "docker-compose.yml"
+          - "**/*.json"
+          - "**/*.yaml"
+          - "**/*.yml"
       - repo: openai/codex
         paths:
           - "README.md"
           - "CHANGELOG.md"
           - "docs/**"
-          - "src/**"
-          - "Cargo.toml"
+          - "codex-rs/otel/**"
+          - "codex-rs/core/src/otel_init.rs"
+          - "codex-rs/core/src/config/**"
+          - "codex-rs/protocol/src/config_types.rs"
       - repo: google-gemini/gemini-cli
         paths:
           - "README.md"
-          - "CHANGELOG.md"
-          - "docs/**"
-          - "src/**"
-          - "package.json"
+          - "docs/cli/telemetry.md"
+          - "packages/core/src/telemetry/**"
       - repo: anthropics/claude-code
         paths:
           - "README.md"
@@ -143,13 +157,13 @@ mappings:
           - "docs/**"
           - "packages/**"
           - "package.json"
-      - repo: microsoft/vscode-copilot-chat
+      - repo: microsoft/vscode
         paths:
           - "README.md"
           - "CHANGELOG.md"
           - "src/**"
           - "package.json"
-      - repo: badlogic/pi-mono
+      - repo: earendil-works/pi
         paths:
           - "packages/coding-agent/**"
           - "README.md"
@@ -181,9 +195,35 @@ mappings:
           - "kubernetes/**"
           - "docker-compose.yml"
 
+  - skill: references/python-instrumentation.md
+    topics: [python, sdk, gen_ai, async, instrumentation]
+    watches:
+      - repo: open-telemetry/opentelemetry-python
+        paths: ["opentelemetry-sdk/**", "opentelemetry-api/**", "CHANGELOG.md"]
+      - repo: open-telemetry/opentelemetry-python-contrib
+        paths: ["instrumentation/**", "instrumentation-genai/**", "CHANGELOG.md"]
+      - repo: open-telemetry/opentelemetry-python-genai
+        paths: ["instrumentation/**", "util/**", "README.md"]
+      - repo: open-telemetry/semantic-conventions-genai
+        paths: ["docs/**", "model/**"]
+
+  - skill: references/compatibility.md
+    topics: [python, compatibility, gen_ai]
+    watches:
+      - repo: open-telemetry/opentelemetry-python
+        paths: ["CHANGELOG.md"]
+      - repo: open-telemetry/opentelemetry-python-contrib
+        paths: ["CHANGELOG.md"]
+      - repo: open-telemetry/opentelemetry-python-genai
+        paths: ["README.md", "instrumentation/**"]
+
   - skill: references/instrumentation.md
     topics: [instrumentation, sdks, auto-instrumentation, language-sdks]
     watches:
+      - repo: open-telemetry/semantic-conventions-genai
+        paths: ["docs/**", "model/**"]
+      - repo: open-telemetry/opentelemetry-python-genai
+        paths: ["instrumentation/**", "util/**", "README.md"]
       - repo: open-telemetry/opentelemetry-go
         paths:
           - "CHANGELOG.md"
@@ -234,6 +274,13 @@ mappings:
         paths:
           - "internal/pkg/instrumentation/**"
           - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-go-compile-instrumentation
+        paths:
+          - "README.md"
+          - "CHANGELOG.md"
+          - "docs/**"
+          - "rules/**"
+          - "instrumentation/**"
       - repo: open-telemetry/opentelemetry-rust
         paths:
           - "CHANGELOG.md"
@@ -265,6 +312,12 @@ mappings:
           - "README.md"
           - "apps/**"
 
+  - skill: references/javascript-otel3-readiness.md
+    topics: [javascript, nodejs, tracing, migration, context]
+    watches:
+      - repo: open-telemetry/opentelemetry-js
+        paths: ["doc/3.x/**", "packages/sdk-trace/**", "CHANGELOG.md"]
+
   - skill: references/security.md
     topics: [cve, security, tls, auth]
     priority: critical
@@ -286,6 +339,7 @@ mappings:
         paths:
           - "service/telemetry/**"
           - "internal/memorylimiter/**"
+          - "exporter/exporterhelper/**"
       - repo: open-telemetry/opentelemetry-collector-contrib
         paths:
           - "processor/memorylimiterprocessor/**"
@@ -306,7 +360,56 @@ mappings:
           - "exporter/awsemfexporter/**"
 
   - skill: references/playbooks.md
-    topics: [incident-response, operations]
+    topics: [incident-response, operations, developer-observability, local-tooling]
+    watches:
+      - repo: open-telemetry/opentelemetry.io
+        paths:
+          - "content/en/blog/**"
+      - repo: open-telemetry/opentelemetry-collector
+        paths:
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-collector-contrib
+        paths:
+          - "CHANGELOG.md"
+      - repo: CtrlSpice/otel-desktop-viewer
+        paths:
+          - "README.md"
+          - "CHANGELOG.md"
+      - repo: ymtdzzz/otel-tui
+        paths:
+          - "README.md"
+          - "CHANGELOG.md"
+
+  - skill: references/setup-kubernetes.md
+    topics: [kubernetes, k8s, daemonset, gateway, sidecar, deployment, helm, operator]
+    watches:
+      - repo: open-telemetry/opentelemetry-operator
+        paths:
+          - "config/crd/bases/**"
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-helm-charts
+        paths:
+          - "charts/opentelemetry-collector/**"
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-collector
+        paths:
+          - "CHANGELOG.md"
+
+  - skill: references/setup-ecs.md
+    topics: [ecs, aws, fargate, ec2, deployment, container]
+    watches:
+      - repo: open-telemetry/opentelemetry-collector-contrib
+        paths:
+          - "receiver/awsfirehosereceiver/**"
+          - "exporter/awsxrayexporter/**"
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-lambda
+        paths:
+          - "collector/**"
+          - "CHANGELOG.md"
+
+  - skill: references/setup-docker.md
+    topics: [docker, container, compose, networking]
     watches:
       - repo: open-telemetry/opentelemetry-collector
         paths:
@@ -315,15 +418,37 @@ mappings:
         paths:
           - "CHANGELOG.md"
 
+  - skill: references/setup-vm.md
+    topics: [vm, linux, windows, macos, systemd, standalone, binary]
+    watches:
+      - repo: open-telemetry/opentelemetry-collector
+        paths:
+          - "cmd/otelcorecol/main.go"
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-collector-releases
+        paths:
+          - "distributions/**"
+          - "CHANGELOG.md"
+
+  - skill: references/setup-index.md
+    topics: [deployment, architecture, patterns, decision-tree]
+    watches:
+      - repo: open-telemetry/opentelemetry-operator
+        paths:
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-helm-charts
+        paths:
+          - "CHANGELOG.md"
+      - repo: open-telemetry/opentelemetry-collector
+        paths:
+          - "CHANGELOG.md"
+
   - skill: SKILL.md
     topics: [overview, specification, protocol]
     watches:
-      - repo: open-telemetry/oteps
-        paths:
-          - "README.md"
-          - "text/**"
       - repo: open-telemetry/opentelemetry-specification
         paths:
+          - "oteps/**"
           - "specification/overview.md"
           - "specification/versioning-and-stability.md"
           - "CHANGELOG.md"

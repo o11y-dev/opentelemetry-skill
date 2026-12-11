@@ -13,6 +13,8 @@ These are the deep-dive documents that the skill loads on demand:
 - [Compatibility](../references/compatibility.md)
 - [Connectors](../references/connectors.md)
 - [Instrumentation](../references/instrumentation.md)
+- [Python instrumentation and GenAI](../references/python-instrumentation.md)
+- [JavaScript SDK 3.x migration](../references/javascript-otel3-readiness.md)
 - [Monitoring](../references/monitoring.md)
 - [OTTL](../references/ottl.md)
 - [Platforms](../references/platforms.md)
@@ -35,6 +37,12 @@ The authoritative Tessl-facing eval assets live in `evals/`. The `tests/` docume
 - [Cardinality protection task](../evals/cardinality-protection/task.md)
 - [Tail sampling setup task](../evals/tail-sampling-setup/task.md)
 - [Claude Code telemetry task](../evals/claude-code-telemetry/task.md)
+- [Collector 0.162 upgrade task](../evals/collector-0162-upgrade/task.md)
+- [Cursor Enterprise telemetry task](../evals/cursor-enterprise-telemetry/task.md)
+- [Google agent telemetry task](../evals/google-agent-telemetry/task.md)
+- [JavaScript SDK 3.x migration task](../evals/javascript-otel3-readiness/task.md)
+- [Codex native telemetry task](../evals/codex-native-telemetry/task.md)
+- [Copilot native telemetry task](../evals/copilot-native-telemetry/task.md)
 
 ### Supporting test methodology
 
