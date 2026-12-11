@@ -535,6 +535,32 @@ Do not generate `gen_ai.user.message`, `gen_ai.assistant.message`, `gen_ai.tool.
 
 > **Note**: Claude Code traces are beta. If traces are disabled or unavailable, use native `prompt.id` correlation across log events as a fallback.
 
+### 4.4 Context-Boundary Receipts for Agent Context Loading
+
+When debugging context loading in an agent you control, optional **receipt-style events** can record observed selection and hydration decisions without exporting raw prompts, tool schemas, file contents, memory bodies, or secrets. This requires instrumentation at the context-loading boundary; vendor-native telemetry alone does not establish that visibility.
+
+The names below are **custom examples**, not OpenTelemetry semantic conventions. Replace `acme.context` with an application-owned namespace. The [upstream discussion](https://github.com/open-telemetry/semantic-conventions-genai/issues/181) is an unadopted proposal.
+
+Use these as **logs/events correlated with an agent/session span** when the agent or wrapper can observe context selection. Keep model-call token/cost telemetry separate from context receipts.
+
+| Custom event example | Purpose | Example attributes |
+|-------|---------|------------------------|
+| `acme.context.selection.evaluated` | Summarize candidate → selected → suppressed context before an LLM call | `acme.context.candidate_count`, `acme.context.selected_count`, `acme.context.suppressed_count`, `acme.context.delivered_hash_count`, `acme.context.selection.reason`, `acme.context.selection.token_bucket` |
+| `acme.context.hydration.evaluated` | Show which lazy component hydrated vs stayed deferred | `acme.context.component.type` (`mcp_server`, `tool`, `skill`, `rule`, `instruction`, `memory`), `acme.context.component.hash`, `acme.context.hydration.state` (`hydrated`, `deferred`, `suppressed`), `acme.context.hydration.reason` |
+| `acme.context.decision_relevance.evaluated` | Optional post-hoc verifier/human/eval accounting | `acme.context.decision.id_hash`, `acme.context.relevance.decisive_count`, `acme.context.relevance.supporting_count`, `acme.context.relevance.unused_count`, `acme.context.relevance.unknown_count`, `acme.context.relevance.evaluator.type` |
+
+**Accounting invariant:** when a relevance event exists, require
+`selected_count == decisive_count + supporting_count + unused_count + unknown_count`. This keeps over-selection visible instead of hiding unused context behind a generic count.
+
+**Privacy guardrails:**
+
+- Omit sensitive identities or use controlled pseudonymous identifiers; hashing alone does not anonymize predictable values. Do not emit raw file paths, MCP server config, commands, environment variables, tool schemas, tool arguments, tool outputs, memory text, or repository excerpts.
+- Use coarse token buckets (`0`, `1-1k`, `1k-8k`, `8k+`) instead of exact per-component token counts when exact values create fingerprinting risk.
+- Treat delivered-context hashes as evidence of what reached the model after templating/normalization, not as a promise that raw source bytes were identical.
+- Make suppression/hydration policy explicit (`tool_search`, `memory_retrieval`, `agent_skill_router`, `manual_pin`, `governance_policy`) so operators can distinguish "too much context" from "wrong context selected".
+
+Reference implementation / fixture examples: [Pluribus context receipts](https://github.com/caioribeiroclw-pixel/pluribus/blob/main/docs/context-receipts-for-agent-observability.md) and the experimental OpenTelemetry GenAI discussion in [open-telemetry/semantic-conventions-genai#181](https://github.com/open-telemetry/semantic-conventions-genai/issues/181).
+
 ---
 
 ## 5. Dashboard Patterns
