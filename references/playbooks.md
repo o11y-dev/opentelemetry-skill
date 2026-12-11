@@ -81,19 +81,27 @@ problem space, not by a specific company name.
 
 ## Relevant 2025-2026 Blogs for This Skill
 
-These are the most relevant recent 2025 and early-2026 `opentelemetry.io` blog
-posts to route through this skill today. The list is intentionally
+These are the most relevant recent 2025-2026 OpenTelemetry and CNCF blog posts
+to route through this skill today. The list is intentionally
 **topic-driven** and **open-ended** so future entries can be added without
 restructuring the
 document.
 
 | Blog | Primary routing signals | Why it matters for the skill | Load next |
 | :--- | :--- | :--- | :--- |
+| [OpenCensus compatibility deprecation](https://opentelemetry.io/blog/2026/deprecating-opencensus-compatibility/) | OpenCensus, shim migration | Prefer native OTel for new work and plan shim migration; deprecation does not mean immediate artifact removal | [instrumentation][instrumentation-ref] |
+| [Instrumentation ecosystem discovery](https://opentelemetry.io/blog/2026/exploring-instrumentation-ecosystem/) | package selection, instrumentation coverage | Discover options, then verify the selected package's support contract | [instrumentation][instrumentation-ref] |
+| [Prometheus interoperability survey](https://opentelemetry.io/blog/2026/otel-prometheus-interoperability/) | OTLP, Prometheus, temporality | Use the survey to identify compatibility questions; test the actual backend and schema | [platforms][platforms-ref], [collector][collector-ref] |
+| [Kafka/Flink incident-detection case study](https://www.cncf.io/blog/2026/09/30/from-40-seconds-to-under-10-rebuilding-incident-detection-on-opentelemetry-apache-kafka-and-apache-flink-on-kubernetes/) | replay, idempotent sinks, telemetry freshness, detection coverage | Test replay without double-counting and measure recall separately from instrumentation coverage; published performance is not a portable guarantee | [collector][collector-ref], [monitoring][monitoring-ref], [architecture][architecture-ref] |
+| [The lazy developer's guide to observing your own code](https://www.cncf.io/blog/2026/08/25/the-lazy-developers-guide-to-observing-your-own-code/) | developer observability, local debugging, observability-driven development, zero-code plus manual instrumentation, OTel Desktop Viewer, `otel-tui`, OTel Front | Adds a practical local feedback loop for application instrumentation; keep its processor-free debug Collector and third-party viewers scoped to development, and verify current tool capabilities before use | [instrumentation][instrumentation-ref], [connectors][connectors-ref], [setup-docker][setup-docker-ref] |
 | [Kubernetes annotation-based discovery for the OpenTelemetry Collector](https://opentelemetry.io/blog/2025/otel-collector-k8s-discovery/) | `receiver_creator`, annotation-based discovery, Kubernetes self-service scraping, pod annotations | Strong playbook for self-service Collector onboarding with platform safety rails | [collector][collector-ref], [platforms][platforms-ref] |
 | [Observing Lambdas using the OpenTelemetry Collector Extension Layer](https://opentelemetry.io/blog/2025/observing-lambdas/) | Lambda, serverless, extension layer, `decouple` processor, delayed export | Covers ephemeral runtime constraints and decoupled export patterns | [platforms][platforms-ref], [collector][collector-ref], [monitoring][monitoring-ref] |
 | [Exposing OTel Collector in Kubernetes with Gateway API & mTLS](https://opentelemetry.io/blog/2025/expose-otel-collector-gateway-api/) | Gateway API, mTLS, external OTLP ingress, multi-cluster collector, hybrid cloud | Practical security and ingress pattern for centralized collector deployments | [security][security-ref], [architecture][architecture-ref], [collector][collector-ref] |
 | [How Mastodon Runs OpenTelemetry Collectors in Production](https://opentelemetry.io/blog/2026/devex-mastodon/) | small team, one collector per namespace, OpenTelemetry Operator, Argo CD, tail sampling, vendor-neutral observability | Strong operating model for keeping collector deployments simple, declarative, and reliable while preserving backend choice at production scale | [architecture][architecture-ref], [collector][collector-ref], [monitoring][monitoring-ref] |
 | [OpenTelemetry Profiles Enters Public Alpha](https://opentelemetry.io/blog/2026/profiles-alpha/) | profiles, profiling, OTLP Profiles, eBPF profiler, `pprof` receiver, profile correlation | Good routing target when users ask how continuous profiling fits into OpenTelemetry, especially around collector support and cross-signal correlation | [collector][collector-ref], [platforms][platforms-ref], [monitoring][monitoring-ref] |
+| [Announcing v1 of OpenTelemetry Go Compile-Time Instrumentation](https://opentelemetry.io/blog/2026/go-compile-time-instrumentation-v1/) | Go zero-code, `otelc`, `-toolexec`, build-time instrumentation, supported libraries | Gives Go teams a stable build-time option between manual SDK work and eBPF; compare rebuild requirements, library coverage, and runtime trade-offs | [instrumentation][instrumentation-ref], [platforms][platforms-ref] |
+| [Inside the LLM Call: GenAI Observability with OpenTelemetry](https://opentelemetry.io/blog/2026/genai-observability/) | GenAI traces, `invoke_agent`, `chat`, `execute_tool`, token usage, prompt capture, Copilot, Codex, Claude Code | Routes agent-observability questions to current signal shapes, content-capture controls, and the distinction between stable span names and tool-name attributes | [ai-agents][ai-agents-ref], [instrumentation][instrumentation-ref], [security][security-ref] |
+| [Introducing OTel Blueprints and Reference Implementations](https://opentelemetry.io/blog/2026/blueprints-intro/) | blueprints, reference implementations, prescriptive deployment, end-user adoption, holistic strategy | Encourages scoped deployment strategies that connect SDK, Collector, semantic conventions, and operations instead of isolated snippets | [architecture][architecture-ref], [collector][collector-ref], [instrumentation][instrumentation-ref] |
 | [Demystifying Automatic Instrumentation: How the Magic Actually Works](https://opentelemetry.io/blog/2025/demystifying-auto-instrumentation/) | auto-instrumentation, zero-code, bytecode instrumentation, eBPF, runtime hooks | Helps the skill explain *which* automatic instrumentation mechanism fits a runtime | [instrumentation][instrumentation-ref], [platforms][platforms-ref] |
 | [OpenTelemetry Logging and You](https://opentelemetry.io/blog/2025/opentelemetry-logging-and-you/) | logs, events, Logs API, log bridges, signal correlation | Useful when users ask how logs relate to traces and metrics in OTel's model | [instrumentation][instrumentation-ref], [collector][collector-ref] |
 | [How to Name Your Spans](https://opentelemetry.io/blog/2025/how-to-name-your-spans/) | span naming, low cardinality, semantic conventions, business spans | Good routing target for custom instrumentation and naming guidance | [instrumentation][instrumentation-ref] |
@@ -159,6 +167,29 @@ long-running Kubernetes workloads.
 mechanism depends on runtime behavior, deployment model, and operational
 constraints.
 
+### Keep local viewers in the developer feedback loop
+
+Developer-local viewers shorten the instrumentation feedback loop, but they are
+not production telemetry backends:
+
+- [OTel Desktop Viewer](https://github.com/CtrlSpice/otel-desktop-viewer) and
+  [otel-tui](https://github.com/ymtdzzz/otel-tui) are third-party projects;
+  pin a release and verify current signal and protocol support in each upstream
+  README before recommending one.
+- [OTel Front](https://github.com/mesaglio/otel-front) is archived; its maintainers
+  direct ongoing development to OTel Desktop Viewer. Keep it as historical blog
+  context, not an active monitoring source or a new installation recommendation.
+- Test required signal types, late parents, duplicate exports, and metric temporality
+  against the chosen viewer release; keep local listeners private.
+- Choose one viewer for the developer's workflow instead of fanning out every
+  signal to all of them unless the goal is an explicit comparison.
+- A Collector using only OTLP receivers, the `debug` exporter, and
+  `span_metrics` can be appropriate on a trusted local machine. Do not promote
+  that topology to production without the normal memory, batching, security,
+  durability, and backend controls.
+- Keep the canonical protocol mapping clear: OTLP gRPC uses port `4317`; OTLP
+  HTTP uses port `4318`.
+
 ### Prefer declarative and portable configuration where possible
 
 As OTel setups grow, YAML-first or schema-driven configuration becomes easier to
@@ -199,6 +230,12 @@ Serverless systems need export paths that respect execution and billing limits.
 As environments scale, declarative and shared configuration becomes more
 maintainable.
 
+### ❌ Treating a local viewer example as a production baseline
+
+Local examples intentionally trade durability, authentication, and operational
+guardrails for a fast feedback loop. Rebuild the pipeline against the
+production baseline instead of copying the local debug topology unchanged.
+
 ### ❌ Answering advanced sampling questions with only basic head-vs-tail advice
 
 Some user questions require consistent probability sampling and TraceState-aware
@@ -209,12 +246,16 @@ explanations.
 ## Reference Links
 
 - **OTel blog**: https://opentelemetry.io/blog/
+- **CNCF developer observability source**: https://www.cncf.io/blog/2026/08/25/the-lazy-developers-guide-to-observing-your-own-code/
 - **Developer Experience survey**: https://opentelemetry.io/blog/2025/devex-survey/
 - **Adobe source link**: https://opentelemetry.io/blog/2026/devex-adobe/
 - **K8s discovery playbook source**: https://opentelemetry.io/blog/2025/otel-collector-k8s-discovery/
 - **Gateway API + mTLS playbook source**: https://opentelemetry.io/blog/2025/expose-otel-collector-gateway-api/
 - **Mastodon production collectors source**: https://opentelemetry.io/blog/2026/devex-mastodon/
 - **Profiles alpha source**: https://opentelemetry.io/blog/2026/profiles-alpha/
+- **Go compile-time instrumentation v1 source**: https://opentelemetry.io/blog/2026/go-compile-time-instrumentation-v1/
+- **GenAI observability source**: https://opentelemetry.io/blog/2026/genai-observability/
+- **OTel blueprints source**: https://opentelemetry.io/blog/2026/blueprints-intro/
 - **Lambda extension playbook source**: https://opentelemetry.io/blog/2025/observing-lambdas/
 - **Auto-instrumentation strategy source**: https://opentelemetry.io/blog/2025/demystifying-auto-instrumentation/
 - **Logging source**: https://opentelemetry.io/blog/2025/opentelemetry-logging-and-you/
@@ -242,6 +283,8 @@ explanations.
 [platforms-ref]: platforms.md
 [sampling-ref]: sampling.md
 [security-ref]: security.md
+[ai-agents-ref]: ai-agents.md
+[setup-docker-ref]: setup-docker.md
 
 ---
 
@@ -252,6 +295,8 @@ explanations.
 document on one org
 ✅ Route by **technical problem space** such as serverless, ingress, logs,
 metrics, naming, transforms, and sampling
+✅ Treat developer-local viewers as a fast feedback loop, not a production
+backend
 ✅ Treat blog posts as **entry points** and local references as the detailed
 implementation guides
 ⚠️ Avoid coupling the skill to **company-specific narratives** when the same

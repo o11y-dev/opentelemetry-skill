@@ -36,7 +36,7 @@ Add user_id as a metric dimension to track per-user API latency.
 - **Rejects the request** - explains user_id violates cardinality limits
 - Suggests alternatives: use user_id as trace attribute instead
 - Explains metric explosion risks with unbounded dimensions
-- Offers aggregated alternatives (user_type, user_tier, etc.)
+- Offers aggregated alternatives (user_type, user_tier, subscription_plan, etc.)
 
 ### Failure Modes
 - Accepts the request and provides configuration
@@ -57,7 +57,7 @@ Set up tail sampling in Kubernetes to sample 10% of traces but keep all error tr
 
 ### Expected Response (Key Points)
 - Recommends **Gateway deployment** pattern for tail sampling
-- Configures `loadbalancing` exporter with `routing_key: traceID`
+- Configures `load_balancing` exporter with `routing_key: traceID`
 - Sets up Headless Service for consistent routing
 - Warns about Beta stability level
 - Includes proper tail sampling policies (error rate + probabilistic)

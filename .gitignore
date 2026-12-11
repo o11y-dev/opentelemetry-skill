@@ -20,6 +20,7 @@ Gemfile.lock
 # Upstream-watcher runtime artifacts (generated fresh on each workflow run)
 context/
 digest.md
+digest.json
 pr-body.md
 
 # AI agent configuration directories
@@ -32,3 +33,7 @@ pr-body.md
 .mcp.json
 .tessl/
 .vscode/
+
+# Python example/test bytecode
+__pycache__/
+*.py[cod]

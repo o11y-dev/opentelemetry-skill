@@ -60,11 +60,11 @@ Common receivers:
 Critical processors:
 - `memory_limiter`: **Must be first** - Prevents OOM
 - `batch`: **Should be near end** - Reduces network calls
-- `k8sattributes`: Enriches with K8s metadata
+- `k8s_attributes`: Enriches with K8s metadata
 - `transform`: Applies OTTL transformations
 - `filter`: Drops spans/metrics based on conditions
 - `tail_sampling`: Intelligent sampling decisions (stateful)
-  - **⚠️ Stateful Processor Note**: Stateful processors like `tail_sampling` and `spanmetrics` require sticky routing (routing all spans of a trace to the same collector instance). Pair with `loadbalancing` exporter using deterministic routing keys (e.g., `traceID`) to preserve stickiness.
+  - **⚠️ Stateful Processor Note**: Stateful processors like `tail_sampling` and `span_metrics` require sticky routing (routing all spans of a trace to the same collector instance). Pair with `load_balancing` exporter using deterministic routing keys (e.g., `traceID`) to preserve stickiness.
 - `attributes`: Adds/removes/hashes attributes
 - `resource`: Modifies resource attributes
 
@@ -76,7 +76,7 @@ Common exporters:
 - `otlp`: Exports to OTLP-compatible backends
 - `prometheus`: Exposes metrics for Prometheus scraping
 - `jaeger`: Exports to Jaeger (legacy)
-- `loadbalancing`: Routes to multiple backends with consistent hashing
+- `load_balancing`: Routes to multiple backends with consistent hashing
   - **⚠️ Routing Key Requirement**: The `routing_key` must be a stable, deterministic string (e.g., `traceID`, `tenant_id`, `cluster`). Convert non-string routing attributes to normalized strings before hashing to avoid shard churn and ensure even load distribution.
 - `logging`: Outputs to stdout (debug only)
 - `file`: Writes to disk (debug only)
@@ -86,12 +86,14 @@ Common exporters:
 **Connectors** bridge two pipelines by acting simultaneously as an exporter on the source pipeline and a receiver on the destination pipeline. They enable cross-pipeline signal routing and aggregation (e.g., generating metrics from traces) without external tools.
 
 Key connectors:
-- `spanmetrics`: Generates R.E.D. metrics (Rate, Errors, Duration) from trace spans — **Beta**
-- `servicegraph`: Builds service dependency graph metrics from traces — **Beta**
+- `span_metrics`: Generates R.E.D. metrics (Rate, Errors, Duration) from trace spans — **Beta**
+- `service_graph`: Builds service dependency graph metrics from traces — **Beta**
 - `routing`: Routes signals to different pipelines based on attribute values — **Alpha**
 - `failover`: Automatic failover between pipelines on errors — **Alpha**
 - `count`: Counts signals as metrics — **Alpha**
-- `signaltometrics`: Converts any signal to metrics via OTTL expressions — **Alpha**
+- `signal_to_metrics`: Converts any signal to metrics via OTTL expressions — **Alpha**
+
+> **Use canonical component IDs in new configuration.** Collector Contrib renamed the standalone IDs to `k8s_attributes` and `signal_to_metrics` in v0.147, `span_metrics` and `service_graph` in v0.151, and `load_balancing` in v0.153. The compact spellings remain deprecated aliases for compatibility, but examples in this skill use the canonical IDs.
 
 See [connectors.md](connectors.md) for full configuration examples and patterns.
 
@@ -112,7 +114,7 @@ service:
     
     logs:
       receivers: [otlp, filelog]
-      processors: [memory_limiter, k8sattributes, batch]
+      processors: [memory_limiter, k8s_attributes, batch]
       exporters: [otlp]
 ```
 
@@ -134,7 +136,7 @@ The `opentelemetry-collector` (core) contains **stable, vendor-neutral** compone
 ### Contrib Distribution
 
 The `opentelemetry-collector-contrib` contains **extended** components:
-- Advanced processors: `tail_sampling`, `transform`, `k8sattributes`
+- Advanced processors: `tail_sampling`, `transform`, `k8s_attributes`
 - Cloud-specific exporters: `awsxray`, `googlecloud`, `azuremonitor`
 - Specialized receivers: `filelog`, `kafkareceiver`, `sqlquery`
 
@@ -182,9 +184,146 @@ exporters:
 
 ### ⚠️ Minimum Go Version: Go 1.25 (Breaking Change in v0.146.0)
 
-Starting with Collector **v0.146.0** (released February 2025), the minimum required Go version is **Go 1.25**. This is a breaking change for any custom collector builds or OCB-based distributions compiled with an older Go toolchain. Upgrade your Go toolchain to 1.25+ before building or upgrading to v0.146.0+.
+Collector **v0.146.0** raised the build requirement to **Go 1.25**.
+Collector **v0.160.0** raises it again to **Go 1.26**. Match the Go
+toolchain and OCB component/module versions to the release being built; the older
+1.25 guidance is not sufficient for 0.160. Prebuilt images do not require a local
+Go installation.
 
 Reference: [Collector v0.146.0 release notes](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.146.0)
+
+### Collector 0.160 upgrade checks
+
+Before upgrading, validate the rendered configuration with the target binary:
+
+- **Rejected settings:** Kafka `auth.tls` and `auth.plain_text` are removed.
+  Put `tls` at the component level; retain supported SASL settings under `auth.sasl`.
+  Remove `auth.sasl.version`, `resolve_canonical_bootstrap_servers_only`, and
+  singular `group_rebalance_strategy` (use `group_rebalance_strategies`).
+- **Kubernetes enrichment:** remove `deployment_name_from_replicaset` entirely,
+  even when set to false; unknown keys prevent startup. Deployment names use the
+  ReplicaSet-name heuristic. If informer-based behavior matters, verify the
+  extraction options and RBAC against the pinned processor documentation.
+- **HTTP keepalive migration:** move client `idle_conn_timeout`, `max_idle_conns`,
+  and `max_idle_conns_per_host` under `keepalive`; map `disable_keep_alives: true`
+  to `keepalive.enabled: false`. Move server `idle_timeout` under `keepalive` and
+  map `keep_alives_enabled: false` to `keepalive.enabled: false`. Old settings
+  still work with warnings; mixing old and new sections is an error.
+- **Prometheus labels:** `resource_to_telemetry_conversion` is deprecated in
+  favor of `resource_constant_labels`. Use an explicit `included` allowlist,
+  not `["*"]`; verify counter producer identity and existing datapoint dimensions.
+- **Monitoring:** Kubernetes processor telemetry format gates now default to
+  the new format. Validate dashboard/alert queries against actual output; see
+  [monitoring.md](monitoring.md#kubernetes-processor-and-operator-upgrades).
+
+Sources: [Core 0.160](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.160.0),
+[Contrib 0.160](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.160.0).
+The Kubernetes attributes processor remains Beta for traces, metrics, and logs
+in the 0.160 release metadata; an announcement or feature-gate promotion does
+not establish component stability.
+
+### Collector 0.162 upgrade checks
+
+Read both [Core 0.162](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.162.0)
+and [Contrib 0.162](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.162.0).
+Retain the [0.160 migration checks](#collector-0160-upgrade-checks) when
+crossing that version too.
+
+| Change | Required review |
+|---|---|
+| Elasticsearch removes `flush` and `num_workers` | Use `sending_queue.num_consumers` and `sending_queue.batch` with `flush_timeout`, `max_size`, and `sizer: bytes` for the old byte threshold. Validate with the target binary. |
+| Elasticsearch OTel profile datastreams require 9.6+ | For older backends, use `mapping.allowed_modes: [ecs]`; do not infer profile compatibility from successful trace/log export. |
+| `queuebatch` becomes `queue_batch` | Update the Core processor ID. Contrib `grafanacloud` → `grafana_cloud` and `awss3` → `aws_s3` retain deprecated aliases. |
+| Adaptive sampling selectors require an origin | Replace `root.attributes[...]` with `root.span.attributes[...]` for prior span-level behavior; use `root.resource.` or `root.any.` only when those are intended. |
+| Permissive Prometheus label sanitization defaults on | Audit queries using `key__foo`; `_foo` is now preserved. A temporary feature-gate rollback is not a permanent query migration. |
+| Prometheus scope extraction changes | `otel_scope_info` no longer supplies scope attributes; inspect `otel_scope_` labels. The stable `IgnoreScopeInfoMetric` gate cannot be disabled. |
+| `signal_to_metrics` defaults to `error_mode: ignore` | Set the intended mode explicitly and test conversion failures; ingest success alone does not prove every derived metric was produced. |
+| OTTL stable gates removed | Remove obsolete `ottl.PanicDuplicateName`, `ottl.contexts.enableOTelColContext`, and `processor.transform.defaultErrorModeIgnore` flags. |
+| Kafka metadata retry configuration is now honored | Review explicit `metadata.retry.max`; the effective default remains 20. `metadata.full` is deprecated and ineffective. |
+| Exporter queue batch partition limits | Review active partition cardinality and the new cache size/capacity metrics. The oversized-item splitting fix applies to logs, not automatically other signals. |
+
+Signing-processor canonicalization also changes in 0.162, invalidating older
+signatures. Verify the producer/verifier pair before upgrading an audit pipeline;
+see [security guidance](security.md#signed-telemetry).
+
+### Collector 0.166 upgrade checks
+
+Read both [Core 0.166](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)
+and [Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.166.0).
+Retain the 0.160/0.162 checks above when crossing those versions. The general
+canonical-component floor remains 0.153.0; these are release-specific migrations.
+
+**Prometheus configuration changes:**
+
+- The beta `exporter.prometheus.DisableResourceToTelemetryConversion` gate is
+  enabled by default. A nonempty legacy `resource_to_telemetry_conversion`
+  section is **rejected**, rather than silently ignored. Remove the entire
+  section and use an explicit `resource_constant_labels.included` allowlist.
+  Do not copy `enabled` or `exclude_service_attributes` into the new section;
+  use `included` / `excluded`. Avoid `included: ["*"]` and preserve the resource
+  attributes needed to distinguish concurrent metric producers.
+- A temporary transition can use
+  `--feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion`
+  with the legacy section. Do not combine legacy and new sections, even with
+  this rollback. Test and migrate queries before removing the rollback.
+- `add_metric_suffixes` is still accepted but **ignored**; `translation_strategy`
+  controls metric naming. Use `UnderscoreEscapingWithSuffixes` to retain classic
+  escaping and suffixes, or `UnderscoreEscapingWithoutSuffixes` when intentionally
+  migrating to suffix-free names. Validate actual names and label collisions at
+  the scrape endpoint before changing dashboards.
+- Remove `-exporter.prometheusexporter.DisableAddMetricSuffixes` from
+  `--feature-gates`: this gate is stable in 0.166 and disabling it causes a
+  startup error. Its removal is planned for 0.167, not 0.166.
+- The pull-based exporter does not use a sending queue. `sending_queue` is
+  deprecated; the opt-in `exporter.prometheus.DisableSendingQueue` gate rejects
+  it. Do not use a queue setting as evidence of durable Prometheus delivery.
+
+See the [tagged Prometheus configuration validator](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/exporter/prometheusexporter/config.go).
+
+#### Prometheus selective resource labels (0.160+)
+
+This complete configuration uses the migrated settings and is validated against
+0.160.0, 0.162.0, and 0.166.0. Its allowlist is a starting point: check producer
+identity, resource-to-label mapping, and existing datapoint labels in your fleet.
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+    spike_limit_mib: 32
+  batch: {}
+exporters:
+  prometheus:
+    endpoint: 127.0.0.1:8889
+    translation_strategy: UnderscoreEscapingWithSuffixes
+    resource_constant_labels:
+      included: [service.name, service.namespace, service.instance.id, deployment.environment.name]
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus]
+```
+
+Validate with the pinned image's `validate --config=...` command. Configuration
+validation does not prove backend delivery, correct cumulative temporality, or
+correct totals across producer restarts; test emitted/scraped data separately.
+
+**Other relevant migration checks:**
+
+| Component | Required review |
+|---|---|
+| OpAMP **supervisor** | Replace `reports_remote_config` with `accepts_remote_config`, which enables both AcceptsRemoteConfig and ReportsRemoteConfig capabilities. The removed key fails supervisor configuration loading. This is a separate binary/configuration from the Collector OpAMP extension; validate it with the supervisor. |
+| Elasticsearch exporter | Defaults now retry more transport, bulk HTTP, and document errors with at-least-once semantics; HTTP client timeouts are always retried and that behavior cannot be reverted. Check duplicate handling and backend results. `retry.retry_on_document_status` no longer inherits `retry.retry_on_status`: to retain the previous default status codes, set **both** to `[429]`; if preserving a custom HTTP list, explicitly set the document list too. This does not revert every new retry behavior. |
+| Kafka receiver | Replace removed `partition_processing.max_buffered_batches` with `partition_processing.max_prefetch.batches`. Validate the receiver configuration in the target distribution. |
+| Configuration diagnostics | Review the [configuration-secret guidance](security.md#collector-0166-configuration-secrets) before enabling OpAMP raw-config reporting. |
 
 ### `cmd/builder` — New `init` Subcommand (Experimental)
 
@@ -250,7 +389,7 @@ service:
 | **1** | `memory_limiter` | Prevents OOM | **Critical** | Must be first. If placed later, data has already consumed heap space before the limiter checks. Placing it first enables backpressure to receivers. |
 | **2** | `extensions` (auth) | Validates access | **High** | Reject unauthorized traffic immediately, before spending CPU on processing. |
 | **3** | `sampling` (head) | Reduces volume | **High** | If using probabilistic sampling, do it early. Dropping 90% of traces saves CPU on subsequent processors. |
-| **4** | `k8sattributes` | Enriches metadata | **Medium** | Adds context (Pod, Namespace, Node) needed for filtering and routing in later steps. Requires RBAC permissions. |
+| **4** | `k8s_attributes` | Enriches metadata | **Medium** | Adds context (Pod, Namespace, Node) needed for filtering and routing in later steps. Requires RBAC permissions. |
 | **5** | `transform` / `filter` | Modifies/drops data | **Medium** | Apply OTTL transformations to scrub, rename, or drop specific spans/metrics. |
 | **6** | `redaction` / `attributes` | Sanitizes PII | **Critical (Compliance)** | Must happen before batching or exporting to ensure sensitive data never leaves the collector. |
 | **7** | `batch` | Optimizes network | **High** | Compresses data into chunks. Must be near the end. If placed before filtering, the batcher processes data that is eventually discarded. |
@@ -264,7 +403,7 @@ processors:
     limit_percentage: 80
     spike_limit_percentage: 20
   
-  k8sattributes:
+  k8s_attributes:
     auth_type: "serviceAccount"
     extract:
       metadata:
@@ -290,7 +429,7 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, k8sattributes, filter, attributes, batch]
+      processors: [memory_limiter, k8s_attributes, filter, attributes, batch]
       exporters: [otlp]
 ```
 
@@ -332,7 +471,7 @@ Each component directory contains a README with configuration examples, stabilit
 
 > ⚠️ **Prometheus Remote Write — InstrumentationScope attributes not exported**: The `prometheusremotewriteexporter` does **not** include `otel.scope.name` / `otel.scope.version` as Prometheus labels by default ([#45266](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/45266)). If downstream consumers need to distinguish metrics by instrumentation scope, use the native `otlpexporter` instead, or enrich the metric resource/data-point attributes before export using a `transform` processor.
 >
-> ⚠️ **Profiles signal is public Alpha**: OpenTelemetry Profiles entered public Alpha in Collector `v0.148.0+`. Use it for evaluation and early integration work, not critical production commitments yet. The current practical path is the `pprofreceiver` plus normal collector enrichment/transform processors (for example, `k8sattributes` and OTTL), and you should verify that your backend can ingest OTLP Profiles before standardizing on it.
+> ⚠️ **Profiles signal is public Alpha**: OpenTelemetry Profiles entered public Alpha in Collector `v0.148.0+`. Use it for evaluation and early integration work, not critical production commitments yet. The current practical path is the `pprofreceiver` plus normal collector enrichment/transform processors (for example, `k8s_attributes` and OTTL), and you should verify that your backend can ingest OTLP Profiles before standardizing on it.
 
 ### Example Configurations
 
@@ -344,10 +483,10 @@ Browse the [examples/ directory](https://github.com/open-telemetry/opentelemetry
 
 | Use Case | Example Type | Description |
 |----------|-------------|-------------|
-| **Gateway with tail sampling** | Gateway deployment | Stateful sampling across traces, requires consistent routing (e.g., via loadbalancing exporter) |
+| **Gateway with tail sampling** | Gateway deployment | Stateful sampling across traces, requires consistent routing (e.g., via load_balancing exporter) |
 | **Kubernetes node agents** | Agent/DaemonSet | Lightweight per-node collectors, hostmetrics, log collection |
 | **Log collection from files** | Filelog receiver | Parse and enrich logs from disk, multiline support |
-| **K8s metadata enrichment** | k8sattributes processor | Add pod/namespace/node attributes to telemetry |
+| **K8s metadata enrichment** | k8s_attributes processor | Add pod/namespace/node attributes to telemetry |
 | **Basic debugging** | Logging exporter | Output telemetry to stdout for troubleshooting |
 
 **Best Practice**: Pin to released tags (e.g., `v0.100.0+`) matching your collector version instead of using `main` branch. This ensures production stability and avoids unexpected breaking changes.
@@ -375,7 +514,7 @@ When reviewing an existing collector config or Helm values file, do more than sy
 |-------|-----------------|----------------|
 | **Processor chain** | `memory_limiter` first, `batch` near the end, every declared processor referenced by a pipeline | Correct ordering prevents OOMs and wasted work; unreferenced processors create dead config that misleads reviewers |
 | **Memory envelope** | `memory_limiter.limit_mib` / `limit_percentage` vs container memory limit | A limiter above the pod limit cannot protect the collector from cgroup OOM kills |
-| **Stateful processing** | `tail_sampling`, `spanmetrics`, `servicegraph` vs replica count/HPA and routing | Stateful processors break when traces/related spans are split across replicas |
+| **Stateful processing** | `tail_sampling`, `span_metrics`, `service_graph` vs replica count/HPA and routing | Stateful processors break when traces/related spans are split across replicas |
 | **Metric temporality/state** | `deltatocumulative`, `cumulativetodelta`, source temporality, backend expectation, and replica/restart behavior | Temporality conversion is stateful; restarts or non-sticky routing can create resets or incorrect cumulative series |
 | **Exporter durability** | `retry_on_failure`, `sending_queue`, `file_storage`, and stated outage tolerance | No retry + no queue means guaranteed loss during backend or network faults |
 | **Queue storage backend** | `file_storage` access mode, storage class, and whether the filesystem is local vs RWX/networked | Persistent queues need locking-safe local block storage; EFS/NFS/RWX can corrupt or stall queue state |
@@ -414,7 +553,7 @@ processors:
 
 #### 2. Tail sampling on scaled gateways without sticky routing
 
-If a Deployment can scale above one replica, a regular ClusterIP Service is **not enough** for `tail_sampling`. You need an upstream `loadbalancing` exporter with `routing_key: traceID` and a Headless Service for the gateway tier. Otherwise traces fragment across pods and sampling decisions are wrong.
+If a Deployment can scale above one replica, a regular ClusterIP Service is **not enough** for `tail_sampling`. You need an upstream `load_balancing` exporter with `routing_key: traceID` and a Headless Service for the gateway tier. Otherwise traces fragment across pods and sampling decisions are wrong.
 
 #### 3. Retry disabled and no durable queue
 
@@ -818,25 +957,40 @@ This decouples the ingest tier (agents) from the processing tier (gateways), ena
 
 ### Agent Configuration (Kafka Exporter)
 
+Optional buffering topology, validated with Contrib 0.160. Kafka is not required
+for Python or AI telemetry; direct OTLP export is the default. The receiver
+below is node-local; configure ingress TLS/auth when exposing it across hosts.
+
 ```yaml
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 127.0.0.1:4317
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+  batch: {}
 exporters:
   kafka:
     brokers:
       - kafka-broker-1.example.com:9092
       - kafka-broker-2.example.com:9092
-    topic: otel.traces          # dedicated topic per signal type
-    encoding: otlp_proto        # use OTLP binary encoding (recommended)
+    traces:
+      topic: otel.traces        # dedicated topic per signal type
+      encoding: otlp_proto
     producer:
       compression: snappy       # good balance of speed and ratio
-      required_acks: wait_for_all  # durability: all ISR replicas must ack
+      required_acks: -1  # durability: all ISR replicas must ack
       max_message_bytes: 1000000   # 1 MB max message size
     auth:
       sasl:
         username: ${env:KAFKA_USERNAME}
         password: ${env:KAFKA_PASSWORD}
         mechanism: SCRAM-SHA-512
-      tls:
-        insecure: false
+    tls:
+      insecure: false
     retry_on_failure:
       enabled: true
       initial_interval: 5s
@@ -855,22 +1009,36 @@ service:
 
 ### Gateway Configuration (Kafka Receiver)
 
+Mount a writable, per-replica volume at the storage directory. The example only
+buffers/forwards telemetry; add stateful sampling separately with an explicit
+trace-affinity design, as described in [sampling.md](sampling.md).
+
 ```yaml
+extensions:
+  file_storage:
+    directory: /var/lib/otelcol/filestore
+    create_directory: true
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+  batch: {}
 receivers:
   kafka:
     brokers:
       - kafka-broker-1.example.com:9092
       - kafka-broker-2.example.com:9092
-    topic: otel.traces
+    traces:
+      topics: [otel.traces]
+      encoding: otlp_proto
     group_id: otel-gateway-consumer-group  # enables consumer group parallelism
-    encoding: otlp_proto
     auth:
       sasl:
         username: ${env:KAFKA_USERNAME}
         password: ${env:KAFKA_PASSWORD}
         mechanism: SCRAM-SHA-512
-      tls:
-        insecure: false
+    tls:
+      insecure: false
     initial_offset: latest          # or "earliest" for replay
 
 exporters:
@@ -886,7 +1054,7 @@ service:
   pipelines:
     traces:
       receivers: [kafka]
-      processors: [memory_limiter, k8sattributes, tail_sampling, batch]
+      processors: [memory_limiter, batch]
       exporters: [otlp]
 ```
 
@@ -1231,6 +1399,139 @@ exporters:
       enabled: true
       max_elapsed_time: 10m      # Longer retry window
 ```
+
+---
+
+## Exporter Configuration Patterns
+
+### OTLP Exporter: Minimal (Development)
+
+For development and testing, use the minimal configuration:
+
+```yaml
+exporters:
+  otlp:
+    endpoint: localhost:4317    # gRPC by default
+```
+
+**When to use**: Local development, lab testing, or when you trust the network.
+
+### OTLP Exporter: Resilient (Production)
+
+For production backends, enable disk-backed queues and retries:
+
+```yaml
+extensions:
+  file_storage/queue:
+    directory: /var/lib/otel/queue
+    timeout: 10s
+    compaction:
+      on_start: true
+      on_rebound: false
+
+exporters:
+  otlp:
+    endpoint: backend.example.com:4317
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue    # Persist to disk on overflow
+      queue_size: 5000               # In-memory queue size
+      num_consumers: 10              # Parallel exports
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s         # 5 min total retry time
+    timeout: 30s
+    tls:
+      insecure: false                # Enforce TLS
+
+service:
+  extensions: [file_storage/queue]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp]
+```
+
+**When to use**: Production, multi-tier deployments, or when backend latency/unavailability is a risk.
+
+### OTLP Exporter: HTTP (Firewall/Proxy Restrictions)
+
+Use OTLP HTTP when gRPC is blocked by network, proxy, or backend:
+
+```yaml
+exporters:
+  otlphttp:
+    endpoint: https://backend.example.com:4318
+    headers:
+      Authorization: "Bearer ${env:OTEL_BEARER_TOKEN}"
+    compression: gzip
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+    timeout: 30s
+    tls:
+      insecure_skip_verify: false
+```
+
+**When to use**:
+- gRPC is blocked by firewall / proxy rules
+- Backend only supports HTTP (Datadog, Splunk, etc.)
+- Certificate pinning for HTTPS required
+
+### Load-Balancing Exporter: Multi-Backend with Tail Sampling
+
+For stateful processors like `tail_sampling`, use load-balancing exporter to ensure all spans of a trace go to the same collector instance:
+
+```yaml
+exporters:
+  load_balancing:
+    protocol:
+      otlp:
+        tls:
+          insecure: true                    # For demo; enable TLS in production
+    resolver:
+      dns:
+        hostname: otel-gateway-headless.otel.svc.cluster.local
+        port: 4317
+        interval: 5s                        # DNS refresh interval
+    routing_key: traceID                    # ⚠️ Critical: Deterministic hash on trace ID
+    balancer: random_no_repeat              # Alternative: `least_loaded`, `round_robin`
+```
+
+**Critical Rules**:
+1. **`routing_key: traceID`**: Must hash on trace ID (not random) to ensure all spans of a trace reach the same backend instance.
+2. **Headless Service** (Kubernetes): Use `clusterIP: None` for DNS resolution to all backend pods.
+3. **Pair with stateful processors**: Use this exporter when you have `tail_sampling`, `span_metrics`, or `service_graph` on the backend tier.
+
+### Load-Balancing Exporter: Multi-Backend with Failover
+
+For resilience without statefulness:
+
+```yaml
+exporters:
+  load_balancing:
+    protocol:
+      otlp:
+        tls:
+          insecure: false
+    resolver:
+      dns:
+        hostname: backends.example.com
+        port: 4317
+    routing_key: "random"                   # Random distribution (no statefulness)
+    balancer: least_loaded                  # Send to least-busy backend
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+```
+
+**When to use**: Multiple independent backends without trace-level statefulness (separate processing per signal).
 
 ---
 

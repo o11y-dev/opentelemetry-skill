@@ -1,8 +1,19 @@
-# OpenTelemetry Skill: A Cognitive Architecture for AI-Assisted Observability Engineering
+<p align="center">
+  <a href="https://opentelemetry.io/">
+    <img src="https://raw.githubusercontent.com/cncf/artwork/main/projects/opentelemetry/horizontal/color/opentelemetry-horizontal-color.svg" alt="OpenTelemetry" width="320">
+  </a>
+</p>
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Enabled-blueviolet)](https://opentelemetry.io/)
-[![Tessl Registry](https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.tessl.io%2Fv1%2Fbadges%2Fo11y-dev%2Fopentelemetry-skill)](https://tessl.io/registry/o11y-dev/opentelemetry-skill)
+<h1 align="center">OpenTelemetry Skill</h1>
+
+<p align="center">A Cognitive Architecture for AI-Assisted Observability Engineering</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License"></a>
+  <a href="https://opentelemetry.io/"><img src="https://img.shields.io/badge/OpenTelemetry-Enabled-blueviolet" alt="OpenTelemetry"></a>
+  <a href="https://tessl.io/registry/o11y-dev/opentelemetry-skill"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fapi.tessl.io%2Fv1%2Fbadges%2Fo11y-dev%2Fopentelemetry-skill" alt="Tessl Registry"></a>
+  <a href="https://skills.sh/o11y-dev/opentelemetry-skill"><img src="https://skills.sh/b/o11y-dev/opentelemetry-skill" alt="skills.sh"></a>
+</p>
 
 ## Overview
 
@@ -11,6 +22,7 @@ The **opentelemetry-skill** is an AI assistant skill designed to help with OpenT
 This repository contains the source code for the **OpenTelemetry Skill** tile released by Tessl.
 
 - **Published versions**: https://tessl.io/registry/o11y-dev/opentelemetry-skill
+- **Skills directory**: [skills.sh](https://skills.sh/o11y-dev/opentelemetry-skill/opentelemetry-skill)
 - **Source code**: https://github.com/o11y-dev/opentelemetry-skill
 
 ## Key Features
@@ -23,7 +35,7 @@ This repository contains the source code for the **OpenTelemetry Skill** tile re
 
 **Progressive Loading**: Context-aware reference loading prevents information overload
 
-**Continuous Updates**: Automated upstream monitoring tracks OpenTelemetry releases and AI agent repositories
+**Continuous Updates**: Automated upstream monitoring tracks OpenTelemetry and CNCF blog posts, OpenTelemetry releases, AI agents, and developer tooling
 
 ## 📋 Table of Contents
 
@@ -59,35 +71,50 @@ Unlike loading the entire OpenTelemetry documentation into an AI's context (whic
 
 - 🧠 **Cognitive Architecture**: Meta-knowledge layer that teaches AI *how* to think about observability
 - 📊 **Cardinality Management**: Built-in guards against metric explosion and cost overruns
-- 🏗️ **Deployment Patterns**: DaemonSet vs Gateway vs Sidecar decision matrices for Kubernetes
-- 🔒 **Security by Default**: PII redaction, TLS, and authentication patterns
+- 🏗️ **Deployment Patterns**: Platform-specific setup guides for Kubernetes, ECS, Docker, and standalone VMs
+- 🎯 **Multi-Platform Support**: DaemonSet vs Gateway vs Sidecar decision matrices for Kubernetes; EC2 daemon and Fargate patterns for ECS; Docker Compose patterns
+- 🔒 **Security by Default**: PII redaction, TLS/mTLS configuration, and authentication patterns with platform-specific guidance
 - 🔄 **OTTL Transformations**: Comprehensive OpenTelemetry Transformation Language guidance with patterns and best practices
-- 📈 **Scaling Strategies**: Load balancing with sticky sessions for tail sampling
+- 📈 **Scaling Strategies**: Load balancing with sticky sessions for tail sampling, resource management for high-throughput collectors
 - 🎯 **Sampling Intelligence**: Head vs tail sampling with statistical trade-off analysis
 - 🔍 **Meta-Monitoring**: Self-observability patterns for collector health
-- 🤖 **AI Agent Observability**: Configuration guides for monitoring AI coding agents including Claude Code, Gemini CLI, GitHub Copilot, Codex CLI, Qwen Code, Pi Agent, and more via OpenTelemetry
-- ✅ **Test & Validation Framework**: TDD-based testing methodology to ensure skill effectiveness
+- 🤖 **AI Agent Observability**: Configuration guides for monitoring AI coding agents including Claude Code, Gemini CLI, Antigravity, GitHub Copilot, Codex, Qwen Code, Pi Agent, and more via OpenTelemetry
+- ✅ **Test & Validation Framework**: TDD-based testing methodology and 20+ comprehensive evaluation scenarios to ensure skill effectiveness
 
 ## Skill Structure
 
 `SKILL.md` acts as the **cognitive router** — a compact instruction set that tells the AI how to reason about observability before generating any output. `docs/index.md` is the tile's on-demand documentation entrypoint for Tessl, and `references/` contains the deep-dive documents that the skill links to when specific topics are triggered.
 
+The skill now includes **5 platform-specific setup guides** (`setup-kubernetes.md`, `setup-ecs.md`, `setup-docker.md`, `setup-vm.md`) that provide concrete deployment patterns and copy-paste-ready configurations for multiple cloud providers and deployment scenarios.
+
 ### 📊 **Content Overview**
 
 - **Packaged reference docs** for architecture, collector design, instrumentation, security, sampling, AI agents, and compatibility
+- **JavaScript SDK 3.x migration notes** for verified package/runtime compatibility, breaking changes, and upstream initialization examples
+- **Platform-specific setup guides** for Kubernetes (EKS/GKE/AKS/OpenShift/Autopilot/Fargate), AWS ECS (EC2/Fargate), Docker/Compose, and standalone VMs
 - **AI coding agent coverage** tracked with upstream monitoring  
-- **Production-tested** configurations with validation commands
-- **Current & updated** - automatically synced with latest OpenTelemetry releases
+- **Production-tested** configurations with validation commands and 20+ comprehensive evaluation scenarios
+- **Continuous maintenance** - automatic discovery of upstream changes with a persistent human review queue
 
 ## Installation
 
-### skills.sh
+### skills.sh (Skills CLI)
 
-Install this skill with the skills.sh CLI:
+With Node.js 22.20 or newer and npm installed, run this from the project where you want to use the skill:
 
 ```bash
-npx skills add o11y-dev/opentelemetry-skill
+npx skills add o11y-dev/opentelemetry-skill --skill opentelemetry-skill
 ```
+
+The CLI installs `SKILL.md` with its supporting reference files for your agent. To choose an agent explicitly, add `--agent claude-code`, `--agent codex`, or `--agent cursor`. Add `--global` to make the skill available across projects instead.
+
+To check discovery without installing:
+
+```bash
+npx skills add o11y-dev/opentelemetry-skill --list
+```
+
+The repository's root `SKILL.md` is the entrypoint; no skills.sh-specific manifest is required. See the [directory listing and security audits](https://skills.sh/o11y-dev/opentelemetry-skill/opentelemetry-skill) and [Skills CLI documentation](https://skills.sh/docs/cli).
 
 ### Tessl Registry
 
@@ -97,17 +124,21 @@ Install this tile from the Tessl registry (workspace: `o11y-dev`):
 tessl tile install o11y-dev/opentelemetry-skill
 ```
 
-### GitHub Copilot
-
-Attach `SKILL.md` as a custom instructions file, or reference the repository as a Copilot Skill in your Copilot settings: [`https://github.com/o11y-dev/opentelemetry-skill`](https://github.com/o11y-dev/opentelemetry-skill)
-
 ### Claude
 
-Add `SKILL.md` to your project knowledge or paste it into your system prompt.
+Add `SKILL.md` to your project knowledge or paste it into your system prompt. The skill is also available as a Claude plugin via the Claude marketplace.
 
 ### Cursor
 
 Plugin manifests are available in `.cursor-plugin/` for use with the Cursor marketplace.
+
+### OpenAI Codex
+
+The skill is available as a Codex plugin with comprehensive deployment and configuration guidance. Manifests are available in `.codex-plugin/` for use with the OpenAI Codex marketplace.
+
+### GitHub Copilot
+
+Attach `SKILL.md` as a custom instructions file, or reference the repository as a Copilot Skill in your Copilot settings: [`https://github.com/o11y-dev/opentelemetry-skill`](https://github.com/o11y-dev/opentelemetry-skill)
 
 ### Other AI Systems
 
@@ -118,7 +149,9 @@ Point your agent at `SKILL.md` as the primary instruction set, with `references/
 ```
 opentelemetry-skill/
 ├── .claude-plugin/
-│   └── marketplace.json      # Plugin metadata
+│   └── marketplace.json      # Plugin metadata (Claude marketplace)
+├── .codex-plugin/
+│   └── plugin.json           # Codex plugin manifest (OpenAI Codex)
 ├── .cursor-plugin/
 │   ├── marketplace.json      # Cursor marketplace metadata
 │   └── plugin.json           # Cursor plugin manifest
@@ -129,24 +162,35 @@ opentelemetry-skill/
 ├── references/
 │   ├── ai-agents.md          # AI agent observability patterns & configurations
 │   ├── architecture.md       # Deployment patterns & scaling
-│   ├── compatibility.md      # Version-sensitive support and compatibility notes
 │   ├── collector.md          # Pipeline configuration & components
+│   ├── compatibility.md      # Version-sensitive support and compatibility notes
 │   ├── instrumentation.md    # SDKs & semantic conventions
+│   ├── monitoring.md         # Self-monitoring patterns
+│   ├── ottl.md               # OpenTelemetry Transformation Language
+│   ├── platforms.md          # Serverless & FaaS patterns
+│   ├── playbooks.md          # Blog-derived production and developer workflows
 │   ├── sampling.md           # Sampling strategies
-│   ├── security.md           # PII redaction & authentication
-│   └── monitoring.md         # Self-monitoring patterns
+│   ├── security.md           # PII redaction, TLS & authentication
+│   ├── setup-index.md        # Platform deployment decision tree
+│   ├── setup-kubernetes.md   # Kubernetes DaemonSet/Gateway/Sidecar deployment
+│   ├── setup-ecs.md          # AWS ECS EC2 & Fargate deployment
+│   ├── setup-docker.md       # Docker & Docker Compose deployment
+│   └── setup-vm.md           # Standalone VM/EC2 deployment
+├── evals/                    # Comprehensive evaluation scenarios (20+ evals)
 └── LICENSE                   # Apache 2.0
 ```
 
 ## Architecture Patterns
 
-| Category | Pattern | Description |
-|----------|---------|-------------|
-| **Kubernetes** | **DaemonSet / Gateway / Sidecar** | Choose based on workload type and data volume |
-| **Serverless** | **FaaS Extension Layer** | Lambda, Azure Functions, GCP with non-blocking export |
-| **Sampling** | **Head / Tail Sampling** | Trade-off between cost and completeness |
-| **Security** | **mTLS + RBAC** | Secure cross-network telemetry pipelines |
-| **AI Agents** | **Agent Telemetry** | Monitor coding agents as first-class services in your observability stack |
+| Category | Pattern | Reference | Description |
+|----------|---------|-----------|-------------|
+| **Kubernetes** | **DaemonSet / Gateway / Sidecar** | [setup-kubernetes.md](references/setup-kubernetes.md) | Choose based on workload type and data volume (EKS/GKE/AKS/OpenShift/Autopilot/Fargate) |
+| **AWS ECS** | **EC2 Daemon / Fargate Sidecar** | [setup-ecs.md](references/setup-ecs.md) | EC2 daemon service with host IP networking; Fargate sidecar with container networking |
+| **Docker** | **Standalone / Compose** | [setup-docker.md](references/setup-docker.md) | Docker container with volumes and restart policies; Docker Compose with service discovery |
+| **Standalone VM** | **Linux / Windows / macOS** | [setup-vm.md](references/setup-vm.md) | systemd service (Linux), Windows Service, LaunchAgent (macOS), Terraform IaC |
+| **Sampling** | **Head / Tail Sampling** | [sampling.md](references/sampling.md) | Trade-off between cost and completeness |
+| **Security** | **mTLS + RBAC** | [security.md](references/security.md) | Secure cross-network telemetry pipelines with platform-specific configuration |
+| **AI Agents** | **Agent Telemetry** | [ai-agents.md](references/ai-agents.md) | Monitor coding agents as first-class services in your observability stack |
 
 ## Usage Examples
 
@@ -157,7 +201,7 @@ opentelemetry-skill/
 **AI Response** (leveraging the skill):
 - ✅ Asks about throughput to size replicas
 - ✅ Loads `references/architecture.md` and `references/sampling.md`
-- ✅ Generates Deployment with loadbalancing exporter (routing_key: traceID)
+- ✅ Generates Deployment with load_balancing exporter (routing_key: traceID)
 - ✅ Includes Headless Service for sticky sessions
 - ✅ Configures tail_sampling processor with error/latency policies
 - ✅ Warns about Beta stability level
@@ -202,16 +246,25 @@ See [`SKILL.md`](SKILL.md) for the full list of progressive disclosure triggers,
 
 Deep-dive guides are available in the `references/` directory:
 
+### Platform-Specific Deployment Guides
+- **[setup-index.md](references/setup-index.md)**: Platform selection decision tree (when to use DaemonSet vs Gateway vs Sidecar)
+- **[setup-kubernetes.md](references/setup-kubernetes.md)**: Kubernetes deployment patterns including DaemonSet, Gateway, Sidecar, with support for EKS, GKE, AKS, OpenShift, Autopilot, and Fargate
+- **[setup-ecs.md](references/setup-ecs.md)**: AWS ECS deployment patterns for EC2 daemon service and Fargate sidecar
+- **[setup-docker.md](references/setup-docker.md)**: Docker and Docker Compose deployment patterns
+- **[setup-vm.md](references/setup-vm.md)**: Standalone VM/EC2 deployment guidance for Linux (systemd), Windows (Service), macOS (LaunchAgent), and Infrastructure-as-Code (Terraform)
+
+### Core Reference Guides
 - **[ai-agents.md](references/ai-agents.md)**: AI agent observability patterns, per-agent setup guidance, dashboards, and operational caveats
-- **[architecture.md](references/architecture.md)**: Deployment patterns, load balancing, Target Allocator
-- **[collector.md](references/collector.md)**: Pipeline anatomy, processor ordering, memory management
-- **[instrumentation.md](references/instrumentation.md)**: SDKs, semantic conventions, cardinality management
+- **[architecture.md](references/architecture.md)**: Deployment patterns, load balancing, Target Allocator, and platform setup guide cross-links
+- **[collector.md](references/collector.md)**: Pipeline anatomy, processor ordering, memory management, and exporter configuration patterns
+- **[python-instrumentation.md](references/python-instrumentation.md)**: Python SDK 1.44/1.45 migration, FastAPI native/contrib ownership, GenAI packages, async/streaming patterns, and executable telemetry examples
+- **[instrumentation.md](references/instrumentation.md)**: SDKs, semantic conventions, cardinality management, and collector deployment guidance
 - **[ottl.md](references/ottl.md)**: OpenTelemetry Transformation Language syntax, functions, patterns, and best practices
 - **[platforms.md](references/platforms.md)**: FaaS (Lambda, Azure, GCP), client-side apps, serverless best practices
 - **[sampling.md](references/sampling.md)**: Head vs tail, probabilistic strategies, sticky sessions
-- **[security.md](references/security.md)**: PII redaction, TLS, extension security
+- **[security.md](references/security.md)**: PII redaction, TLS/mTLS configuration, platform-specific security guidance
 - **[monitoring.md](references/monitoring.md)**: Collector metrics, dashboards, alerts
-- **[playbooks.md](references/playbooks.md)**: Reusable production playbooks distilled from OpenTelemetry blog posts and real-world deployment stories
+- **[playbooks.md](references/playbooks.md)**: Reusable production and developer playbooks distilled from OpenTelemetry and CNCF posts
 
 ## Contrib Components & Example Configs
 
@@ -253,7 +306,22 @@ This skill includes a comprehensive test and validation framework following TDD 
 
 The testing framework validates that the skill actually changes AI behavior and doesn't allow common anti-patterns. GitHub Actions automatically validates skill structure and content on every change, and the Tessl report workflow posts best-practice review feedback on every pull request.
 
-An additional GitHub Agentic Workflow (`.github/workflows/otel-upstream-maintenance.yml`) runs weekly to create an upstream maintenance digest issue with recent OpenTelemetry GitHub issues, releases, and blog/community updates for practical repository refreshes.
+The [upstream maintenance queue](docs/upstream-maintenance.md) turns external
+changes into persistent review candidates. One daily coordinator polls due daily,
+weekly, and monthly sources, including releases, relevant issues, OpenTelemetry
+and CNCF feeds, and changes in mapped upstream documentation/component paths.
+Candidates include evidence, maturity, relevance, and affected skill references.
+Maintainers mark entries reviewed with checkboxes; changed evidence reopens them.
+Unresolved entries survive polling windows and duplicate observations share one
+entry. Skill edits are applied separately after review.
+
+Initial discovery uses 14-day daily/weekly and 35-day monthly windows; subsequent
+runs use successful source checkpoints. Retrieval failures, missing paths, and
+coverage limits remain visible. Complete collected evidence and a preview are
+saved as workflow artifacts, while durable review state lives in bot-owned queue
+comments. See the maintenance guide for source configuration, preview commands,
+checkbox behavior, limits, and recovery. Watcher tests run with
+`node --test .github/scripts/*.test.mjs`.
 
 ## Contributing
 
@@ -266,11 +334,11 @@ This skill is designed to evolve with the OpenTelemetry ecosystem. Contributions
 
 ## Known Limitations
 
-- **AI agent trace coverage varies**: Claude Code does not emit traces natively; observability relies on [opentelemetry-hooks](https://github.com/o11y-dev/opentelemetry-hooks) or native logs/metrics. Each agent has different signal coverage.
+- **AI agent trace coverage varies**: Claude Code emits native logs/metrics plus beta traces with selected GenAI attributes; validate the installed release and content controls. [opentelemetry-hooks](https://github.com/o11y-dev/opentelemetry-hooks) provides complementary process-level coverage. Each agent has different signal coverage.
 - **Tail sampling memory**: Scales with in-flight trace count. Beyond 10k RPS, consider tiered architecture (Agent -> Gateway -> Analysis) rather than single-collector tail sampling.
 - **OTTL regex transforms**: Can impact p99 latency at high span volume. Profile with production traffic before deploying regex-heavy transformations.
 - **Semantic conventions are evolving**: The `gen_ai.*` namespace is experimental. Attribute names may change in future OpenTelemetry releases.
-- **Kubernetes version requirements**: Native sidecar container support requires v1.24+. Earlier versions need traditional sidecar patterns.
+- **Kubernetes version requirements**: Native restartable sidecars are enabled by default from Kubernetes v1.29; ordinary multi-container Pods are a separate pattern.
 
 ## Roadmap
 
@@ -290,6 +358,8 @@ Compatibility details move faster than the cognitive-router guidance in `SKILL.m
 This skill is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) for details.
 
 The OpenTelemetry project itself is a CNCF project licensed under Apache 2.0.
+
+The OpenTelemetry logo is unmodified [CNCF artwork](https://github.com/cncf/artwork/blob/main/projects/opentelemetry/horizontal/color/opentelemetry-horizontal-color.svg), subject to the [Linux Foundation trademark usage guidelines](https://www.linuxfoundation.org/trademark-usage/).
 
 ## Acknowledgments
 
