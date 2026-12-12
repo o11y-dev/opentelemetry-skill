@@ -107,7 +107,7 @@ async function main() {
     add(historical); report.legacy = historical.legacy; report.evidence.push({ legacy: historical.evidence });
   }
   await mapWithConcurrency([...selected], 2, async ([repo, frequency]) => {
-    const row = await collectRepo(repo, config, frequency, github, now, snapshot.state.checkpoints);
+    const row = await collectRepo(repo, config, frequency, github, now, snapshot.state.checkpoints, snapshot.state.coverage);
     add({ candidates: repoCandidates(row, mappingsByRepo.get(repo) ?? [], references), checkpoints: row.checkpoints, coverage: row.coverage });
     report.evidence.push(row);
     const mapped = await collectMappedChanges(repo, mappingsByRepo.get(repo) ?? [], references, github, snapshot.state.checkpoints['paths:' + repo], now, { reset: options['reset-baseline'] === repo, config });
@@ -123,7 +123,11 @@ async function main() {
     for (const frequency of frequencies) {
       const repos = selectRepos(config, mappings, frequency);
       const keys = repos.flatMap((repo) => ['releases:' + repo, 'issues:' + repo, 'paths:' + repo]).concat((config.feeds?.[frequency] ?? []).map((s) => 'feed:' + s.url));
-      if (keys.every((key) => report.coverage[key]?.complete)) report.checkpoints['cadence:' + frequency] = { checked_at: now.toISOString() };
+      if (keys.every((key) => report.coverage[key]?.complete)) {
+        // A resumed issue window may end before the current UTC period.
+        const checked_at = keys.map((key) => report.coverage[key].checked_at).sort()[0] ?? report.generated_at;
+        report.checkpoints['cadence:' + frequency] = { checked_at };
+      }
     }
   }
   // Preserve duplicate provenance, while identical observations from multiple cadences share one entry.

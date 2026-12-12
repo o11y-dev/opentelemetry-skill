@@ -49,7 +49,7 @@ test('full CLI preview collects all cadences, real mapped diffs, feeds and evide
       "  if (options.method && options.method !== 'GET' && !(url.endsWith('/graphql') && JSON.parse(options.body).query.startsWith('query'))) throw new Error('unexpected preview write');",
       '  const now = new Date(Date.now() - 1000).toISOString();',
       "  if (url === 'https://example.test/feed') return new Response('<rss><channel>' + [1,2].map((n) => '<item><title>OTel post ' + n + '</title><link>https://example.test/blog/' + n + '</link><pubDate>' + now + '</pubDate></item>').join('') + '</channel></rss>');",
-      "  if (url.endsWith('/graphql')) { const {query} = JSON.parse(options.body); const field = query.includes('DigestIssues') ? 'issues' : 'releases'; const nodes = field === 'issues' ? [{number: 1, title: 'Prometheus loses values', body: 'Prometheus exporter drops data', state: 'OPEN', updatedAt: now, labels: {nodes: []}, url: 'https://github.com/test/source/issues/1'}, {number: 2, title: 'REQUEST: New membership for user', updatedAt: now, state: 'OPEN', url: 'https://github.com/test/source/issues/2'}] : ['v2','package-1.1b0'].map((tag) => ({tagName: tag, description: 'Breaking change in Prometheus', publishedAt: now, url: 'https://github.com/test/source/releases/tag/' + tag})); return Response.json({data:{repository:{[field]:{nodes,pageInfo:{hasNextPage:false,endCursor:null}}}}}); }",
+      "  if (url.endsWith('/graphql')) { const {query} = JSON.parse(options.body); const field = query.includes('DigestIssues') ? 'issues' : 'releases'; const nodes = field === 'issues' ? [{number: 1, title: 'Prometheus loses values', body: 'Prometheus exporter drops data', state: 'OPEN', updatedAt: now, labels: {nodes: [], pageInfo: {hasNextPage: false}}, url: 'https://github.com/test/source/issues/1'}, {number: 2, title: 'REQUEST: New membership for user', updatedAt: now, state: 'OPEN', labels: {nodes: [], pageInfo: {hasNextPage: false}}, url: 'https://github.com/test/source/issues/2'}] : ['v2','package-1.1b0'].map((tag) => ({tagName: tag, description: 'Breaking change in Prometheus', publishedAt: now, url: 'https://github.com/test/source/releases/tag/' + tag})); return Response.json({data:{repository:{[field]:{nodes,pageInfo:{hasNextPage:false,endCursor:null}}}}}); }",
       "  if (url.endsWith('/commits/main')) return Response.json({sha: head});",
       "  if (url.endsWith('/repos/test/source')) return Response.json({default_branch:'main'});",
       "  throw new Error('unexpected fixture URL ' + url);",
@@ -76,13 +76,23 @@ test('full CLI preview collects all cadences, real mapped diffs, feeds and evide
     assert(!markdown.includes('New membership'));
     // A second interval retains the first unreviewed change set rather than
     // replacing its evidence with only the newest diff for that reference.
-    await writeFile(stateFile, JSON.stringify(mergeReport(state, report)));
+    const saved = mergeReport(state, report);
+    // Simulate a committed partial scan from the previous UTC day.
+    const until = new Date(Date.parse(report.generated_at) - 86400000).toISOString();
+    const since = new Date(Date.parse(until) - 14 * 86400000).toISOString();
+    const resume = { since, until, after: 'older' };
+    delete saved.checkpoints['issues:test/source'];
+    delete saved.checkpoints['cadence:daily'];
+    saved.coverage['issues:test/source'] = { complete: false, warnings: ['capped'], resume };
+    await writeFile(stateFile, JSON.stringify(saved));
     await writeFile(path.join(source, 'src/telemetry/config.md'), 'Prometheus removes another setting in a later interval\n');
     await git('add', '.'); await git('commit', '--quiet', '-m', 'later change');
     const laterHead = await git('rev-parse', 'HEAD');
     await writeFile(preload, (await readFile(preload, 'utf8')).replace(JSON.stringify(head), JSON.stringify(laterHead)));
     await run(process.execPath, ['--import', preload, path.join(checkout, '.github/scripts/build-digest.mjs'), 'daily', '--preview', '--state', stateFile, '--repository', 'test/skill', '--out', out], { env: { ...process.env, GH_TOKEN: 'fixture', GITHUB_SHA: 'a'.repeat(40) }, timeout: 15000 });
     const laterReport = JSON.parse(await readFile(path.join(out, 'digest.json'), 'utf8'));
+    assert.equal(laterReport.checkpoints['issues:test/source'].checked_at, until);
+    assert.equal(laterReport.checkpoints['cadence:daily'].checked_at, until);
     const oldPath = report.candidates.find((x) => x.kind === 'path');
     const newPath = laterReport.candidates.find((x) => x.kind === 'path');
     assert.notEqual(oldPath.id, newPath.id);
