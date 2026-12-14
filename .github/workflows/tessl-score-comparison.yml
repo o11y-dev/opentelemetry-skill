@@ -10,12 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
-    name: Inspect existing Tessl evaluation setup
+  compare:
+    name: Compare the receipt section on frozen scenarios
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install the same Tessl CLI used for publication
         shell: bash
@@ -29,22 +31,81 @@ jobs:
           mv "$RUNNER_TEMP/otel-score-cli/tessl-0.129.0-linux-x64" "$RUNNER_TEMP/otel-score-cli/tessl"
           echo "$RUNNER_TEMP/otel-score-cli" >> "$GITHUB_PATH"
 
-      - name: Read supported models and this plugin's existing runs
+      - name: Link or create the repository's evaluation project
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: tessl project create opentelemetry-skill --workspace o11y-dev
+
+      - name: Prepare two fixtures with one content difference
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          from pathlib import Path
+          import hashlib
+          import json
+          import os
+          import shutil
+          import subprocess
+
+          base = '3d21cdf9eb74b303488d132d268aa87a2890f8c5'
+          changed = 'ade4ff5053b84acf5459c0b03619275bf9224a30'
+          root = Path('.score-comparison')
+          before = root / 'variants' / 'without-receipts'
+          after = root / 'variants' / 'with-receipts'
+          before.mkdir(parents=True)
+          archive = subprocess.Popen(['git', 'archive', base], stdout=subprocess.PIPE)
+          subprocess.run(['tar', '-x', '-C', str(before)], stdin=archive.stdout, check=True)
+          archive.stdout.close()
+          assert archive.wait() == 0
+          shutil.copytree(before, after)
+          relative = 'references/ai-agents.md'
+          (after / relative).write_bytes(subprocess.check_output(['git', 'show', f'{changed}:{relative}']))
+          paths = sorted(p.relative_to(before) for p in before.rglob('*') if p.is_file())
+          differences = [str(p) for p in paths if (before / p).read_bytes() != (after / p).read_bytes()]
+          assert differences == [relative], differences
+          assert (after / 'SKILL.md').read_bytes() == (before / 'SKILL.md').read_bytes()
+          shutil.copytree(before / 'evals', root / 'evals')
+          cases = sorted((root / 'evals').glob('*/criteria.json'))
+          assert len(cases) == 29
+          digest = hashlib.sha256()
+          for case in cases:
+              for path in (case, case.with_name('task.md')):
+                  digest.update(str(path.relative_to(root)).encode())
+                  digest.update(path.read_bytes())
+          variants = [
+              {'label': label, 'fixtures': {'context': {'localPath': str(root / 'variants' / label)}}, 'agentMustRead': ['context']}
+              for label in ('without-receipts', 'with-receipts')
+          ]
+          (root / 'variants.json').write_text(json.dumps(variants, indent=2) + '\n')
+          manifest = {'base': base, 'receipt_source': changed, 'only_changed_file': relative,
+                      'scenarios': len(cases), 'scenario_sha256': digest.hexdigest(),
+                      'skill_sha256': hashlib.sha256((before / 'SKILL.md').read_bytes()).hexdigest(),
+                      'variants': 2, 'repeats': 3, 'attempts': 174,
+                      'solver': 'claude:deepseek-v4.1-flash-1017', 'judge': 'claude:glm-5.3'}
+          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          (results / 'inputs.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          shutil.copy(root / 'variants.json', results / 'variants.json')
+          (results / 'receipt.patch').write_bytes(subprocess.check_output(['git', 'diff', base, changed, '--', relative]))
+          print(json.dumps(manifest, indent=2))
+          PY
+          tessl plugin migrate .score-comparison/variants/without-receipts
+          tessl plugin migrate .score-comparison/variants/with-receipts
+
+      - name: Run the same scenarios three times per variant
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          tessl eval run --list-agents > "$RUNNER_TEMP/otel-score-results/agents.txt"
-          tessl eval list --workspace o11y-dev --plugin opentelemetry-skill --limit 10 --json \
-            > "$RUNNER_TEMP/otel-score-results/history.json"
-          cat "$RUNNER_TEMP/otel-score-results/agents.txt"
-          cat "$RUNNER_TEMP/otel-score-results/history.json"
-
-      - name: Link the existing repository project
-        env:
-          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
-        run: tessl project link --workspace o11y-dev
+          tessl eval run .score-comparison/evals \
+            --variant-json .score-comparison/variants.json \
+            --agent claude --model deepseek-v4.1-flash-1017 \
+            --scorer-agent claude --scorer-model glm-5.3 \
+            --runs 3 --force --yes --label receipt-ab-058-normalized \
+            --wait-timeout 90m --wait --json \
+            > "$RUNNER_TEMP/otel-score-results/run.json"
+          cat "$RUNNER_TEMP/otel-score-results/run.json"
 
       - name: Keep diagnostic results
         if: always()
