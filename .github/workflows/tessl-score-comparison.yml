@@ -1,0 +1,55 @@
+name: Tessl score comparison
+
+on:
+  push:
+    branches: [codex/tessl-score-comparison]
+    paths: [.github/workflows/tessl-score-comparison.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    name: Inspect existing Tessl evaluation setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the same Tessl CLI used for publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/otel-score-cli" "$RUNNER_TEMP/otel-score-results"
+          curl --fail --silent --show-error --location --max-time 60 \
+            https://install.tessl.io/binaries/0.129.0/tessl-0.129.0-linux-x64.tar.gz \
+            --output "$RUNNER_TEMP/tessl.tar.gz"
+          tar -xzf "$RUNNER_TEMP/tessl.tar.gz" -C "$RUNNER_TEMP/otel-score-cli" tessl-0.129.0-linux-x64
+          mv "$RUNNER_TEMP/otel-score-cli/tessl-0.129.0-linux-x64" "$RUNNER_TEMP/otel-score-cli/tessl"
+          echo "$RUNNER_TEMP/otel-score-cli" >> "$GITHUB_PATH"
+
+      - name: Read supported models and this plugin's existing runs
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tessl eval run --list-agents > "$RUNNER_TEMP/otel-score-results/agents.txt"
+          tessl eval list --workspace o11y-dev --plugin opentelemetry-skill --limit 10 --json \
+            > "$RUNNER_TEMP/otel-score-results/history.json"
+          cat "$RUNNER_TEMP/otel-score-results/agents.txt"
+          cat "$RUNNER_TEMP/otel-score-results/history.json"
+
+      - name: Link the existing repository project
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: tessl project link --workspace o11y-dev
+
+      - name: Keep diagnostic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tessl-score-setup-${{ github.run_id }}
+          path: ${{ runner.temp }}/otel-score-results
+          retention-days: 7
