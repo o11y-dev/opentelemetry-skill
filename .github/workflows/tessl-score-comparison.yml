@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  COMPARISON_PHASE: inspect-invalid-fixtures
+
 jobs:
   compare:
     name: Compare the receipt section on frozen scenarios
@@ -63,7 +66,42 @@ jobs:
               print(json.dumps(record, indent=2))
           PY
 
+      - name: Inspect and stop the run with incomplete fixtures
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          listing = subprocess.run(['tessl', 'eval', 'list', '--workspace', 'o11y-dev', '--limit', '20', '--json'], check=True, capture_output=True, text=True)
+          data = json.loads(listing.stdout)
+          matches = [r for r in data.get('data', []) if 'receipt-ab-058-normalized' in json.dumps(r)]
+          (results / 'invalid-run-list.json').write_text(json.dumps(matches, indent=2))
+          print(json.dumps(matches, indent=2))
+          for run in matches:
+              run_id = run['id']
+              if not all(c in '0123456789abcdef-' for c in run_id.lower()):
+                  raise SystemExit('Unexpected run identifier.')
+              subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=(results / f'invalid-{run_id}.json').open('w'), check=False)
+              status = run.get('attributes', {}).get('status', '').lower()
+              if status in ('completed', 'failed', 'cancelled', 'canceled'):
+                  continue
+              response = subprocess.run([
+                  'curl', '--fail', '--silent', '--show-error', '--max-time', '30', '--request', 'POST',
+                  '--header', f"Authorization: Bearer {os.environ['TESSL_TOKEN']}",
+                  '--header', 'Content-Type: application/json', '--data-binary', '{}',
+                  f'https://api.tessl.io/experimental/eval-runs/{run_id}/cancel',
+              ], capture_output=True, text=True, check=True)
+              (results / f'cancel-{run_id}.json').write_text(response.stdout.replace(os.environ['TESSL_TOKEN'], '[redacted]'))
+              print(f'Stopped incomplete-fixture run {run_id}.')
+          PY
+
       - name: Resolve the project through the workspace API
+        if: env.COMPARISON_PHASE == 'run'
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
         run: |
@@ -115,6 +153,7 @@ jobs:
           PY
 
       - name: Prepare two fixtures with one content difference
+        if: env.COMPARISON_PHASE == 'run'
         shell: bash
         run: |
           set -euo pipefail
@@ -171,6 +210,7 @@ jobs:
           tessl plugin migrate .score-comparison/variants/with-receipts
 
       - name: Run the same scenarios three times per variant
+        if: env.COMPARISON_PHASE == 'run'
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
           TESSL_ORG: 4936b12d-c61f-4513-8b75-e99f351b2523
