@@ -63,10 +63,56 @@ jobs:
               print(json.dumps(record, indent=2))
           PY
 
-      - name: Link or create the repository's evaluation project
+      - name: Resolve the project through the workspace API
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
-        run: tessl project create opentelemetry-skill --workspace o11y-dev
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          source = {'sourceType': 'git', 'sourceUri': 'github.com/o11y-dev/opentelemetry-skill', 'repoSubpath': ''}
+
+          def api(path, payload, name):
+              result = subprocess.run([
+                  'curl', '--silent', '--show-error', '--max-time', '30',
+                  '--request', 'POST', '--header', f"Authorization: Bearer {os.environ['TESSL_TOKEN']}",
+                  '--header', 'Content-Type: application/json', '--data-binary', json.dumps(payload),
+                  '--write-out', '\n%{http_code}', 'https://api.tessl.io' + path,
+              ], text=True, capture_output=True, check=True)
+              body, status = result.stdout.rsplit('\n', 1)
+              body = body.replace(os.environ['TESSL_TOKEN'], '[redacted]')
+              try:
+                  data = json.loads(body)
+              except ValueError:
+                  data = {'message': body[:2000]}
+              record = {'path': path, 'status': int(status), 'response': data}
+              (results / f'{name}.json').write_text(json.dumps(record, indent=2))
+              print(json.dumps(record, indent=2))
+              return int(status), data
+
+          status, response = api('/v1/projects/validate', {'source': source}, 'project-lookup')
+          if status in (401, 403):
+              raise SystemExit('Tessl denied project access; evaluation was not started.')
+          matches = response.get('data', {}).get('attributes', {}).get('sourceMatches', []) if status == 200 else []
+          if len(matches) > 1:
+              raise SystemExit('Multiple projects match the repository; evaluation was not started.')
+          if matches:
+              project_id = matches[0]['id']
+          else:
+              status, response = api('/v1/projects', {
+                  'workspaceId': '019dabf2-1fde-70ff-9ed6-bc22b7f7c0de',
+                  'name': 'opentelemetry-skill', **source,
+              }, 'project-create')
+              if status not in (200, 201):
+                  raise SystemExit('Tessl could not create the evaluation project; evaluation was not started.')
+              project_id = response['data']['id']
+          with Path(os.environ['GITHUB_ENV']).open('a') as output:
+              output.write(f'TESSL_PROJECT_ID={project_id}\n')
+          PY
 
       - name: Prepare two fixtures with one content difference
         shell: bash
@@ -127,10 +173,12 @@ jobs:
       - name: Run the same scenarios three times per variant
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+          TESSL_ORG: 4936b12d-c61f-4513-8b75-e99f351b2523
         shell: bash
         run: |
           set -euo pipefail
           tessl eval run .score-comparison/evals \
+            --project "$TESSL_PROJECT_ID" \
             --variant-json .score-comparison/variants.json \
             --agent claude --model deepseek-v4.1-flash-1017 \
             --scorer-agent claude --scorer-model glm-5.3 \
