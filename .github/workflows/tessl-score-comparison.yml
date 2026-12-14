@@ -31,6 +31,38 @@ jobs:
           mv "$RUNNER_TEMP/otel-score-cli/tessl-0.129.0-linux-x64" "$RUNNER_TEMP/otel-score-cli/tessl"
           echo "$RUNNER_TEMP/otel-score-cli" >> "$GITHUB_PATH"
 
+      - name: Inspect authentication and evaluation access
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          def clean(value):
+              if isinstance(value, dict):
+                  return {k: clean(v) for k, v in value.items() if not any(word in k.lower() for word in ('token', 'secret', 'email', 'authorization'))}
+              if isinstance(value, list):
+                  return [clean(v) for v in value]
+              return value
+
+          for name, args in [
+              ('identity', ['whoami', '--json']),
+              ('organizations', ['org', 'list', '--json']),
+              ('workspace-access', ['workspace', 'list', '--has-publish-access', '--json']),
+          ]:
+              result = subprocess.run(['tessl', *args], text=True, capture_output=True)
+              try:
+                  output = clean(json.loads(result.stdout))
+              except ValueError:
+                  output = result.stdout[-2000:]
+              record = {'command': name, 'exit_code': result.returncode, 'output': output, 'error': result.stderr[-1000:]}
+              (Path(os.environ['RUNNER_TEMP']) / 'otel-score-results' / f'{name}.json').write_text(json.dumps(record, indent=2))
+              print(json.dumps(record, indent=2))
+          PY
+
       - name: Link or create the repository's evaluation project
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
