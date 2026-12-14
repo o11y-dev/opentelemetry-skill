@@ -173,6 +173,15 @@ jobs:
                               for unit in progress.get('units', [])[:12]]}))
               if attributes.get('scenarios'):
                   print('SCENARIO_SCHEMA ' + json.dumps(shape(attributes['scenarios'][0], 8)))
+              compact = {'id': run_id, 'status': attributes.get('status'), 'scenarios': []}
+              for scenario in attributes.get('scenarios', []):
+                  compact['scenarios'].append({'path': scenario.get('path'), 'solutions': [
+                      {'variant': solution.get('variant'), 'runs': [
+                          {key: attempt.get(key) for key in ('status', 'solutionId', 'score')}
+                          for attempt in solution.get('runs', [])]}
+                      for solution in scenario.get('solutions', [])]})
+              print('COMPARISON_SCORES ' + json.dumps(compact))
+              print('QUEUE_DETAILS ' + json.dumps({'recipes': progress.get('recipes'), 'first_unit': (progress.get('units') or [None])[0]}))
               report = subprocess.run(['tessl', 'eval', 'view', run_id, '--full'], capture_output=True, text=True)
               (result / f'results-{run_id}.txt').write_text(report.stdout)
               print(report.stdout)
