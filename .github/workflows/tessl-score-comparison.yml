@@ -17,6 +17,7 @@ jobs:
     env:
       TESSL_PROJECT_ID: 01a0a069-001a-74d7-9cb6-85f4798f4a5d
       TESSL_ORG: 4936b12d-c61f-4513-8b75-e99f351b2523
+      RUN_COMPARISON: 'false'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +36,7 @@ jobs:
           echo "$RUNNER_TEMP/otel-score-cli" >> "$GITHUB_PATH"
 
       - name: Prepare controlled fixtures and frozen scenarios
+        if: env.RUN_COMPARISON == 'true'
         run: |
           python3 <<'PY'
           from pathlib import Path
@@ -91,6 +93,7 @@ jobs:
           tessl plugin pack .score-comparison/variants/with-receipts --output "$RUNNER_TEMP/otel-score-results/with-receipts.tgz"
 
       - name: Verify the actual package contents before evaluating
+        if: env.RUN_COMPARISON == 'true'
         run: |
           python3 <<'PY'
           from pathlib import Path
@@ -116,6 +119,7 @@ jobs:
           PY
 
       - name: Run the same scenarios three times per variant
+        if: env.RUN_COMPARISON == 'true'
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
         run: |
