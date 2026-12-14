@@ -165,6 +165,14 @@ jobs:
                       return {'count': len(value), 'first': shape(value[0], depth - 1) if value else None}
                   return type(value).__name__
               print('RESULT_SCHEMA ' + json.dumps(shape(payload)))
+              attributes = payload.get('data', {}).get('attributes', {})
+              progress = attributes.get('progress', {})
+              print('RUN_PROGRESS ' + json.dumps({'id': run_id, 'status': attributes.get('status'),
+                    'queue': progress.get('queue'), 'summary': progress.get('summary'),
+                    'units': [{key: unit[key] for key in ('kind', 'status', 'state', 'phase', 'reason', 'error') if key in unit}
+                              for unit in progress.get('units', [])[:12]]}))
+              if attributes.get('scenarios'):
+                  print('SCENARIO_SCHEMA ' + json.dumps(shape(attributes['scenarios'][0], 8)))
               report = subprocess.run(['tessl', 'eval', 'view', run_id, '--full'], capture_output=True, text=True)
               (result / f'results-{run_id}.txt').write_text(report.stdout)
               print(report.stdout)
