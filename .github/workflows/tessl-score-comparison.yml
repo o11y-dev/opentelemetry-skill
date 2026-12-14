@@ -155,6 +155,16 @@ jobs:
                   raise SystemExit('Unexpected run identifier.')
               with (result / f'results-{run_id}.json').open('w') as output:
                   subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=False)
+              payload = json.loads((result / f'results-{run_id}.json').read_text())
+              def shape(value, depth=4):
+                  if depth == 0:
+                      return type(value).__name__
+                  if isinstance(value, dict):
+                      return {key: shape(item, depth - 1) for key, item in value.items()}
+                  if isinstance(value, list):
+                      return {'count': len(value), 'first': shape(value[0], depth - 1) if value else None}
+                  return type(value).__name__
+              print('RESULT_SCHEMA ' + json.dumps(shape(payload)))
               report = subprocess.run(['tessl', 'eval', 'view', run_id, '--full'], capture_output=True, text=True)
               (result / f'results-{run_id}.txt').write_text(report.stdout)
               print(report.stdout)
