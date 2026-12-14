@@ -9,14 +9,14 @@ on:
 permissions:
   contents: read
 
-env:
-  COMPARISON_PHASE: inspect-invalid-fixtures
-
 jobs:
   compare:
-    name: Compare the receipt section on frozen scenarios
+    name: Compare verified skill-directory fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 110
+    env:
+      TESSL_PROJECT_ID: 01a0a069-001a-74d7-9cb6-85f4798f4a5d
+      TESSL_ORG: 4936b12d-c61f-4513-8b75-e99f351b2523
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,155 +34,40 @@ jobs:
           mv "$RUNNER_TEMP/otel-score-cli/tessl-0.129.0-linux-x64" "$RUNNER_TEMP/otel-score-cli/tessl"
           echo "$RUNNER_TEMP/otel-score-cli" >> "$GITHUB_PATH"
 
-      - name: Inspect authentication and evaluation access
-        env:
-          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+      - name: Prepare controlled fixtures and frozen scenarios
         run: |
-          python3 <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-
-          def clean(value):
-              if isinstance(value, dict):
-                  return {k: clean(v) for k, v in value.items() if not any(word in k.lower() for word in ('token', 'secret', 'email', 'authorization'))}
-              if isinstance(value, list):
-                  return [clean(v) for v in value]
-              return value
-
-          for name, args in [
-              ('identity', ['whoami', '--json']),
-              ('organizations', ['org', 'list', '--json']),
-              ('workspace-access', ['workspace', 'list', '--has-publish-access', '--json']),
-          ]:
-              result = subprocess.run(['tessl', *args], text=True, capture_output=True)
-              try:
-                  output = clean(json.loads(result.stdout))
-              except ValueError:
-                  output = result.stdout[-2000:]
-              record = {'command': name, 'exit_code': result.returncode, 'output': output, 'error': result.stderr[-1000:]}
-              (Path(os.environ['RUNNER_TEMP']) / 'otel-score-results' / f'{name}.json').write_text(json.dumps(record, indent=2))
-              print(json.dumps(record, indent=2))
-          PY
-
-      - name: Inspect and stop the run with incomplete fixtures
-        env:
-          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
-        run: |
-          python3 <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-
-          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
-          listing = subprocess.run(['tessl', 'eval', 'list', '--workspace', 'o11y-dev', '--limit', '20', '--json'], check=True, capture_output=True, text=True)
-          data = json.loads(listing.stdout)
-          matches = [r for r in data.get('data', []) if 'receipt-ab-058-normalized' in json.dumps(r)]
-          (results / 'invalid-run-list.json').write_text(json.dumps(matches, indent=2))
-          print(json.dumps(matches, indent=2))
-          for run in matches:
-              run_id = run['id']
-              if not all(c in '0123456789abcdef-' for c in run_id.lower()):
-                  raise SystemExit('Unexpected run identifier.')
-              subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=(results / f'invalid-{run_id}.json').open('w'), check=False)
-              status = run.get('attributes', {}).get('status', '').lower()
-              if status in ('completed', 'failed', 'cancelled', 'canceled'):
-                  continue
-              response = subprocess.run([
-                  'curl', '--fail', '--silent', '--show-error', '--max-time', '30', '--request', 'POST',
-                  '--header', f"Authorization: Bearer {os.environ['TESSL_TOKEN']}",
-                  '--header', 'Content-Type: application/json', '--data-binary', '{}',
-                  f'https://api.tessl.io/experimental/eval-runs/{run_id}/cancel',
-              ], capture_output=True, text=True, check=True)
-              (results / f'cancel-{run_id}.json').write_text(response.stdout.replace(os.environ['TESSL_TOKEN'], '[redacted]'))
-              print(f'Stopped incomplete-fixture run {run_id}.')
-          PY
-
-      - name: Resolve the project through the workspace API
-        if: env.COMPARISON_PHASE == 'run'
-        env:
-          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
-        run: |
-          python3 <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import subprocess
-
-          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
-          source = {'sourceType': 'git', 'sourceUri': 'github.com/o11y-dev/opentelemetry-skill', 'repoSubpath': ''}
-
-          def api(path, payload, name):
-              result = subprocess.run([
-                  'curl', '--silent', '--show-error', '--max-time', '30',
-                  '--request', 'POST', '--header', f"Authorization: Bearer {os.environ['TESSL_TOKEN']}",
-                  '--header', 'Content-Type: application/json', '--data-binary', json.dumps(payload),
-                  '--write-out', '\n%{http_code}', 'https://api.tessl.io' + path,
-              ], text=True, capture_output=True, check=True)
-              body, status = result.stdout.rsplit('\n', 1)
-              body = body.replace(os.environ['TESSL_TOKEN'], '[redacted]')
-              try:
-                  data = json.loads(body)
-              except ValueError:
-                  data = {'message': body[:2000]}
-              record = {'path': path, 'status': int(status), 'response': data}
-              (results / f'{name}.json').write_text(json.dumps(record, indent=2))
-              print(json.dumps(record, indent=2))
-              return int(status), data
-
-          status, response = api('/v1/projects/validate', {'source': source}, 'project-lookup')
-          if status in (401, 403):
-              raise SystemExit('Tessl denied project access; evaluation was not started.')
-          matches = response.get('data', {}).get('attributes', {}).get('sourceMatches', []) if status == 200 else []
-          if len(matches) > 1:
-              raise SystemExit('Multiple projects match the repository; evaluation was not started.')
-          if matches:
-              project_id = matches[0]['id']
-          else:
-              status, response = api('/v1/projects', {
-                  'workspaceId': '019dabf2-1fde-70ff-9ed6-bc22b7f7c0de',
-                  'name': 'opentelemetry-skill', **source,
-              }, 'project-create')
-              if status not in (200, 201):
-                  raise SystemExit('Tessl could not create the evaluation project; evaluation was not started.')
-              project_id = response['data']['id']
-          with Path(os.environ['GITHUB_ENV']).open('a') as output:
-              output.write(f'TESSL_PROJECT_ID={project_id}\n')
-          PY
-
-      - name: Prepare two fixtures with one content difference
-        if: env.COMPARISON_PHASE == 'run'
-        shell: bash
-        run: |
-          set -euo pipefail
           python3 <<'PY'
           from pathlib import Path
           import hashlib
           import json
           import os
-          import shutil
           import subprocess
 
           base = '3d21cdf9eb74b303488d132d268aa87a2890f8c5'
           changed = 'ade4ff5053b84acf5459c0b03619275bf9224a30'
           root = Path('.score-comparison')
-          before = root / 'variants' / 'without-receipts'
-          after = root / 'variants' / 'with-receipts'
-          before.mkdir(parents=True)
-          archive = subprocess.Popen(['git', 'archive', base], stdout=subprocess.PIPE)
-          subprocess.run(['tar', '-x', '-C', str(before)], stdin=archive.stdout, check=True)
-          archive.stdout.close()
-          assert archive.wait() == 0
-          shutil.copytree(before, after)
-          relative = 'references/ai-agents.md'
-          (after / relative).write_bytes(subprocess.check_output(['git', 'show', f'{changed}:{relative}']))
-          paths = sorted(p.relative_to(before) for p in before.rglob('*') if p.is_file())
-          differences = [str(p) for p in paths if (before / p).read_bytes() != (after / p).read_bytes()]
-          assert differences == [relative], differences
-          assert (after / 'SKILL.md').read_bytes() == (before / 'SKILL.md').read_bytes()
-          shutil.copytree(before / 'evals', root / 'evals')
+          result = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          paths = subprocess.check_output(['git', 'ls-tree', '-r', '--name-only', base]).decode().splitlines()
+          manifest = json.loads(subprocess.check_output(['git', 'show', f'{base}:tile.json']))
+          plugin = {'name': manifest['name'], 'version': manifest['version'], 'description': manifest['summary'],
+                    'private': manifest['private'], 'skills': ['skills/opentelemetry-skill']}
+          for label in ('without-receipts', 'with-receipts'):
+              fixture = root / 'variants' / label
+              skill = fixture / 'skills' / 'opentelemetry-skill'
+              for path in paths:
+                  if path != 'SKILL.md' and not path.startswith(('references/', 'examples/')):
+                      continue
+                  target = skill / path
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  ref = changed if label == 'with-receipts' and path == 'references/ai-agents.md' else base
+                  target.write_bytes(subprocess.check_output(['git', 'show', f'{ref}:{path}']))
+              (fixture / '.tessl-plugin').mkdir()
+              (fixture / '.tessl-plugin/plugin.json').write_text(json.dumps(plugin, indent=2) + '\n')
+          for path in paths:
+              if path.startswith('evals/') and path.endswith(('/task.md', '/criteria.json')):
+                  target = root / path
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  target.write_bytes(subprocess.check_output(['git', 'show', f'{base}:{path}']))
           cases = sorted((root / 'evals').glob('*/criteria.json'))
           assert len(cases) == 29
           digest = hashlib.sha256()
@@ -190,47 +75,91 @@ jobs:
               for path in (case, case.with_name('task.md')):
                   digest.update(str(path.relative_to(root)).encode())
                   digest.update(path.read_bytes())
-          variants = [
-              {'label': label, 'fixtures': {'context': {'localPath': str(root / 'variants' / label)}}, 'agentMustRead': ['context']}
-              for label in ('without-receipts', 'with-receipts')
-          ]
+          assert digest.hexdigest() == 'b18ffb25bf956f2efb3d9730f5d24b13783a1150caaafff7af53bc875dfd76d4'
+          variants = [{'label': label, 'fixtures': {'context': {'localPath': str(root / 'variants' / label)}},
+                       'agentMustRead': ['context']} for label in ('without-receipts', 'with-receipts')]
           (root / 'variants.json').write_text(json.dumps(variants, indent=2) + '\n')
-          manifest = {'base': base, 'receipt_source': changed, 'only_changed_file': relative,
-                      'scenarios': len(cases), 'scenario_sha256': digest.hexdigest(),
-                      'skill_sha256': hashlib.sha256((before / 'SKILL.md').read_bytes()).hexdigest(),
-                      'variants': 2, 'repeats': 3, 'attempts': 174,
-                      'solver': 'claude:deepseek-v4.1-flash-1017', 'judge': 'claude:glm-5.3'}
-          results = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
-          (results / 'inputs.json').write_text(json.dumps(manifest, indent=2) + '\n')
-          shutil.copy(root / 'variants.json', results / 'variants.json')
-          (results / 'receipt.patch').write_bytes(subprocess.check_output(['git', 'diff', base, changed, '--', relative]))
-          print(json.dumps(manifest, indent=2))
+          inputs = {'base': base, 'receipt_source': changed, 'scenarios': len(cases),
+                    'scenario_sha256': digest.hexdigest(), 'variants': 2, 'repeats': 3, 'attempts': 174,
+                    'solver': 'claude:deepseek-v4.1-flash-1017', 'judge': 'claude:glm-5.3'}
+          (result / 'inputs.json').write_text(json.dumps(inputs, indent=2) + '\n')
+          (result / 'variants.json').write_text(json.dumps(variants, indent=2) + '\n')
+          (result / 'receipt.patch').write_bytes(subprocess.check_output(['git', 'diff', base, changed, '--', 'references/ai-agents.md']))
+          print(json.dumps(inputs, indent=2))
           PY
-          tessl plugin migrate .score-comparison/variants/without-receipts
-          tessl plugin migrate .score-comparison/variants/with-receipts
+          tessl plugin pack .score-comparison/variants/without-receipts --output "$RUNNER_TEMP/otel-score-results/without-receipts.tgz"
+          tessl plugin pack .score-comparison/variants/with-receipts --output "$RUNNER_TEMP/otel-score-results/with-receipts.tgz"
+
+      - name: Verify the actual package contents before evaluating
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          import json
+          import os
+          import tarfile
+
+          result = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          bundles = []
+          for label in ('without-receipts', 'with-receipts'):
+              with tarfile.open(result / f'{label}.tgz', 'r:gz') as archive:
+                  files = {m.name: archive.extractfile(m).read() for m in archive.getmembers() if m.isfile()}
+              assert sum('/references/' in path for path in files) == 22
+              assert sum(path.endswith('/examples/python_telemetry.py') for path in files) == 1
+              assert not any('/evals/' in path for path in files), 'Rubrics must not be supplied to the solving agent.'
+              bundles.append(files)
+          assert bundles[0].keys() == bundles[1].keys()
+          differences = [path for path in bundles[0] if bundles[0][path] != bundles[1][path]]
+          assert differences == ['skills/opentelemetry-skill/references/ai-agents.md'], differences
+          evidence = {'references_per_variant': 22, 'python_example_present': True, 'only_difference': differences}
+          (result / 'package-check.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print(json.dumps(evidence, indent=2))
+          PY
 
       - name: Run the same scenarios three times per variant
-        if: env.COMPARISON_PHASE == 'run'
         env:
           TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
-          TESSL_ORG: 4936b12d-c61f-4513-8b75-e99f351b2523
-        shell: bash
         run: |
-          set -euo pipefail
           tessl eval run .score-comparison/evals \
             --project "$TESSL_PROJECT_ID" \
             --variant-json .score-comparison/variants.json \
             --agent claude --model deepseek-v4.1-flash-1017 \
             --scorer-agent claude --scorer-model glm-5.3 \
-            --runs 3 --force --yes --label receipt-ab-058-normalized \
+            --runs 3 --force --yes --label receipt-ab-directory-fixtures-v1 \
             --wait-timeout 90m --wait --json \
             > "$RUNNER_TEMP/otel-score-results/run.json"
           cat "$RUNNER_TEMP/otel-score-results/run.json"
 
-      - name: Keep diagnostic results
+      - name: Read detailed results from this comparison
+        if: always()
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: |
+          python3 <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+
+          result = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
+          listing = subprocess.run(['tessl', 'eval', 'list', '--workspace', 'o11y-dev', '--limit', '20', '--json'], check=True, capture_output=True, text=True)
+          matches = [r for r in json.loads(listing.stdout).get('data', []) if 'receipt-ab-directory-fixtures-v1' in json.dumps(r)]
+          (result / 'matching-runs.json').write_text(json.dumps(matches, indent=2))
+          print(json.dumps(matches, indent=2))
+          for run in matches:
+              run_id = run['id']
+              if not all(c in '0123456789abcdef-' for c in run_id.lower()):
+                  raise SystemExit('Unexpected run identifier.')
+              with (result / f'results-{run_id}.json').open('w') as output:
+                  subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=False)
+              report = subprocess.run(['tessl', 'eval', 'view', run_id, '--full'], capture_output=True, text=True)
+              (result / f'results-{run_id}.txt').write_text(report.stdout)
+              print(report.stdout)
+          PY
+
+      - name: Keep comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: tessl-score-setup-${{ github.run_id }}
+          name: tessl-score-comparison-${{ github.run_id }}
           path: ${{ runner.temp }}/otel-score-results
-          retention-days: 7
+          retention-days: 14
