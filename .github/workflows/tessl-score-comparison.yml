@@ -181,8 +181,8 @@ jobs:
               print('RUN_METADATA_SCHEMA ' + json.dumps(shape(attributes.get('runMetadata'), 8)))
               def numeric_metadata(value):
                   if isinstance(value, dict):
-                      return {key: (item if isinstance(item, str) and key in
-                              ('id', 'solutionId', 'scenarioId', 'variant', 'type', 'kind', 'phase', 'status', 'model', 'agent')
+                      return {key: (sanitized(item) if isinstance(item, str) and key in
+                              ('id', 'runId', 'jobId', 'recipeName', 'completed_at', 'solutionId', 'scenarioId', 'variant', 'type', 'kind', 'phase', 'status', 'model', 'agent')
                               else numeric_metadata(item)) for key, item in value.items()
                               if not re.search(r'authorization|password|secret|api.?key|access.?token', key, re.I)}
                   if isinstance(value, list):
