@@ -148,9 +148,10 @@ jobs:
           result = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
           for run_id in ('01a27610-288f-7508-b086-849cb30f55b2',):
               with (result / f'results-{run_id}.json').open('w') as output:
-                  subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=True)
+                  view = subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=False)
               payload = json.loads((result / f'results-{run_id}.json').read_text())
               assert payload.get('data', {}).get('id') == run_id
+              print('VIEW_EXIT_CODE ' + str(view.returncode))
               def shape(value, depth=4):
                   if depth == 0:
                       return type(value).__name__
