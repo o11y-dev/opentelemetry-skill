@@ -142,20 +142,15 @@ jobs:
           import json
           import os
           from pathlib import Path
+          import re
           import subprocess
 
           result = Path(os.environ['RUNNER_TEMP']) / 'otel-score-results'
-          listing = subprocess.run(['tessl', 'eval', 'list', '--workspace', 'o11y-dev', '--limit', '20', '--json'], check=True, capture_output=True, text=True)
-          matches = [r for r in json.loads(listing.stdout).get('data', []) if 'receipt-ab-directory-fixtures-v1' in json.dumps(r)]
-          (result / 'matching-runs.json').write_text(json.dumps(matches, indent=2))
-          print(json.dumps(matches, indent=2))
-          for run in matches:
-              run_id = run['id']
-              if not all(c in '0123456789abcdef-' for c in run_id.lower()):
-                  raise SystemExit('Unexpected run identifier.')
+          for run_id in ('01a27610-288f-7508-b086-849cb30f55b2',):
               with (result / f'results-{run_id}.json').open('w') as output:
-                  subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=False)
+                  subprocess.run(['tessl', 'eval', 'view', run_id, '--json'], stdout=output, check=True)
               payload = json.loads((result / f'results-{run_id}.json').read_text())
+              assert payload.get('data', {}).get('id') == run_id
               def shape(value, depth=4):
                   if depth == 0:
                       return type(value).__name__
@@ -166,6 +161,42 @@ jobs:
                   return type(value).__name__
               print('RESULT_SCHEMA ' + json.dumps(shape(payload)))
               attributes = payload.get('data', {}).get('attributes', {})
+              def sanitized(value):
+                  if isinstance(value, dict):
+                      return {key: ('[redacted]' if re.search(r'authorization|password|secret|api.?key|access.?token', key, re.I)
+                                    else sanitized(item)) for key, item in value.items()}
+                  if isinstance(value, list):
+                      return [sanitized(item) for item in value]
+                  if isinstance(value, str):
+                      return re.sub(r'https?://[^\s?]+\?[^\s]+', '[URL with query redacted]', value)[:2000]
+                  return value
+              print('FAILURE_DIAGNOSTICS ' + json.dumps(sanitized({
+                  'id': run_id, **{key: attributes.get(key) for key in ('status', 'failureReason', 'failure')},
+                  'attempts': [
+                      {'path': scenario.get('path'), 'variant': solution.get('variant'),
+                       **{key: attempt.get(key) for key in ('status', 'solutionId', 'score', 'failure')}}
+                      for scenario in attributes.get('scenarios', [])
+                      for solution in scenario.get('solutions', []) for attempt in solution.get('runs', [])]})))
+              print('RUN_METADATA_SCHEMA ' + json.dumps(shape(attributes.get('runMetadata'), 8)))
+              def numeric_metadata(value):
+                  if isinstance(value, dict):
+                      return {key: (item if isinstance(item, str) and key in
+                              ('id', 'solutionId', 'scenarioId', 'variant', 'type', 'kind', 'phase', 'status', 'model', 'agent')
+                              else numeric_metadata(item)) for key, item in value.items()
+                              if not re.search(r'authorization|password|secret|api.?key|access.?token', key, re.I)}
+                  if isinstance(value, list):
+                      return [numeric_metadata(item) for item in value]
+                  return value if isinstance(value, (int, float, bool)) or value is None else '[text omitted]'
+              print('USAGE_DIAGNOSTICS ' + json.dumps({
+                  'id': run_id, 'credits': attributes.get('credits'), 'meta': numeric_metadata(payload.get('meta')),
+                  'runMetadata': numeric_metadata(attributes.get('runMetadata')),
+                  'solutions': [
+                      {'path': scenario.get('path'), 'variant': solution.get('variant'),
+                       **{key: solution.get(key) for key in ('solutionMetadata', 'assessmentMetadata')},
+                       'runs': [{key: attempt.get(key) for key in
+                                 ('status', 'solutionId', 'score', 'solutionMetadata', 'assessmentMetadata')}
+                                for attempt in solution.get('runs', [])]}
+                      for scenario in attributes.get('scenarios', []) for solution in scenario.get('solutions', [])]}))
               progress = attributes.get('progress', {})
               print('RUN_PROGRESS ' + json.dumps({'id': run_id, 'status': attributes.get('status'),
                     'queue': progress.get('queue'), 'summary': progress.get('summary'),
