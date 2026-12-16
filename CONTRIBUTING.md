@@ -19,6 +19,22 @@ tests/ (TDD validation scenarios)
 
 ## How to contribute
 
+### Branches and releases
+
+Open feature and maintenance PRs against `main`, the default development branch.
+Group reviewed changes into a promotion PR from `main` to the persistent
+`release` branch. CI validates both branches; merging changes does not publish.
+
+Before promotion, update `tile.json` and `SKILL.md` metadata to the same unused
+stable version through a normal PR. The publish workflow rejects mismatched or
+already-published versions before uploading and does not modify repository files.
+
+To publish the reviewed candidate, manually run **Tessl Tile Publish** in Actions
+with **Use workflow from: release**. Other branches are skipped. Publishing can
+start paid Tessl evaluations: verify available credits first, and inspect existing
+results after a failure before retrying. Publish jobs are serialized, and the
+`release` branch is retained after merges.
+
 ### Adding or updating a reference document
 
 Reference documents live in `references/`. Each one covers a specific domain of OpenTelemetry.

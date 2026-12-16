@@ -22,7 +22,7 @@ jobs:
             const repo = context.repo.repo;
 
             // Do not delete default branches or protected branches
-            const defaultBranches = ['main', 'master', 'develop', 'dev'];
+            const defaultBranches = ['main', 'master', 'release', 'develop', 'dev'];
             if (defaultBranches.includes(branch)) {
               console.log(`Skipping deletion of protected branch: ${branch}`);
               return;
