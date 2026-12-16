@@ -6,6 +6,7 @@ Use this document for version-sensitive guidance that changes more frequently th
 
 - **OpenTelemetry Collector**: v0.153.0+ (the first release that supports every canonical component ID used by this skill, including `load_balancing`)
 - **Core Semantic Conventions**: v1.40.0+
+- **FaaS semconv 1.46**: [versioned examples and normalization](platforms.md#lambda-specific-semantic-conventions) use the Development `faas.instance.id` and `faas.invocation.cold_start` names; verify instrumentor output before migrating older fields.
 - **GenAI Semantic Conventions**: guidance targets standalone [v0.1.0](https://github.com/open-telemetry/semantic-conventions-genai/releases/tag/v0.1.0) (core conventions v1.45.0). Definitions remain **Development**, with no stable release floor. Verify instrumentor support; preserve vendor-native legacy schemas. See the [metric/content migration notes](instrumentation.md#genai-semantic-conventions).
 - **Kubernetes**: native restartable sidecars are enabled by default from v1.29; ordinary multi-container Pods are a separate pattern
 - **OpenTelemetry JS SDK 3.x**: released target SDK **3.1.1**, API **1.10.0**, experimental core packages **0.301.1**, Node **>=22.15.0** for SDK packages. SDK 2.x retains API 1.9.x. See the [migration checklist](javascript-otel3-readiness.md) for independent package requirements and version-specific initialization.

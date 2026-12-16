@@ -241,10 +241,16 @@ OTEL_EXPORTER_OTLP_TIMEOUT=1000  # 1 second max
 
 ### Lambda-Specific Semantic Conventions
 
-Always include these resource attributes for Lambda functions:
+The examples below target the **Development** FaaS definitions in
+[Semantic Conventions 1.46.0](https://github.com/open-telemetry/semantic-conventions/blob/v1.46.0/model/faas/registry.yaml):
+`faas.instance.id` replaces `faas.instance`, and `faas.invocation.cold_start`
+replaces `faas.coldstart`. SDK and semantic-convention versions are independent;
+retain older/native fields until the instrumentor and backend contract migrate.
+
+Set the resource attributes applicable to the deployed runtime:
 
 ```python
-from opentelemetry import trace
+import os
 from opentelemetry.sdk.resources import Resource
 
 # Automatic via environment
@@ -254,7 +260,7 @@ resource = Resource.create({
     "cloud.region": os.environ.get("AWS_REGION"),
     "faas.name": os.environ.get("AWS_LAMBDA_FUNCTION_NAME"),
     "faas.version": os.environ.get("AWS_LAMBDA_FUNCTION_VERSION"),
-    "faas.instance": os.environ.get("AWS_LAMBDA_LOG_STREAM_NAME"),
+    "faas.instance.id": os.environ.get("AWS_LAMBDA_LOG_STREAM_NAME"),
 })
 ```
 
@@ -270,11 +276,10 @@ def lambda_handler(event, context):
     with tracer.start_as_current_span("lambda_handler") as span:
         # FaaS semantic conventions
         span.set_attribute("faas.trigger", "http")  # or "pubsub", "timer", etc.
-        span.set_attribute("faas.execution", context.aws_request_id)
-        span.set_attribute("faas.invocation_id", context.request_id)
+        span.set_attribute("faas.invocation.id", context.aws_request_id)
         
         # Add cold start indicator
-        span.set_attribute("faas.coldstart", is_cold_start())
+        span.set_attribute("faas.invocation.cold_start", is_cold_start())
         
         # Business context
         span.set_attribute("user.id", event.get("userId"))
@@ -359,6 +364,8 @@ sum(rate(faas_timeout_total[5m])) by (faas_name)
 
 ### Example: Complete Node.js Lambda with OpenTelemetry
 
+The custom attributes use the semconv 1.46 names described above.
+
 ```javascript
 // handler.js - No instrumentation code needed with auto-instrumentation layer
 exports.handler = async (event, context) => {
@@ -368,17 +375,12 @@ exports.handler = async (event, context) => {
     // Add custom attributes
     if (span) {
         span.setAttribute('faas.trigger', 'http');
-        span.setAttribute('faas.coldstart', process.env._COLD_START === 'true');
+        span.setAttribute('faas.invocation.cold_start', !global._COLD_START);
         span.setAttribute('user.id', event.userId);
     }
     
     // Mark cold start
-    if (!global._COLD_START) {
-        global._COLD_START = true;
-        process.env._COLD_START = 'true';
-    } else {
-        process.env._COLD_START = 'false';
-    }
+    global._COLD_START = true;
     
     // Business logic
     const result = await processRequest(event);
@@ -530,18 +532,23 @@ OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=https://your-backend:4317/v1/traces
 The `processor.resourcedetection.removeGCPFaasID` feature gate has been **permanently removed** in collector-contrib ([#45808](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/45808)). This gate was introduced to let users opt back into the legacy `faas.id` attribute; its removal makes the change permanent:
 
 - **`faas.id` is no longer populated** by the `resourcedetectionprocessor` GCP detector.
-- Use `faas.instance` (the Cloud Run revision/instance ID) as the canonical FaaS instance identifier.
+- Inspect the deployed detector's output: [Collector Contrib 0.166](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.166.0/processor/resourcedetectionprocessor/internal/gcp/gcp.go) still emits `faas.instance`. A convention release alone does not rename detector output.
 - If you set `processor.resourcedetection.removeGCPFaasID=false` as a feature gate override in your collector deployment flags, **remove that flag** — it is no longer recognized and may cause collector startup errors.
 
-**Migration**: Replace any references to `faas.id` in dashboards, alerts, and OTTL transforms with `faas.instance`:
+**Opt-in semconv 1.46 normalization:** copy an emitted `faas.instance` into
+`faas.instance.id` only after agreeing the backend contract. Preserve the source
+field and an already-populated destination. Do not assume an arbitrary legacy
+`faas.id` identifies the same execution environment. This example applies to a
+trace pipeline's resources.
 
 ```yaml
-# OTTL migration example — rename legacy faas.id to faas.instance
+# Resource normalization for a semconv 1.46 backend; retain native fields
 processors:
   transform:
-    resource_statements:
-      - set(attributes["faas.instance"], attributes["faas.id"]) where attributes["faas.id"] != nil
-      - delete_key(attributes, "faas.id") where attributes["faas.id"] != nil
+    trace_statements:
+      - context: resource
+        statements:
+          - set(attributes["faas.instance.id"], attributes["faas.instance"]) where attributes["faas.instance.id"] == nil and attributes["faas.instance"] != nil
 ```
 
 ---
@@ -1017,9 +1024,9 @@ import { DocumentLoadInstrumentation } from '@opentelemetry/instrumentation-docu
 3. **HTTP over gRPC**: Faster cold starts, more reliable in serverless
 4. **Selective Instrumentation**: Only enable needed libraries
 5. **Short Batch Timeouts**: Configure aggressive flushing (1-2 seconds)
-6. **Monitor Cold Starts**: Track `faas.coldstart` attribute
+6. **Monitor Cold Starts**: Track the emitted version's field; semconv 1.46 uses `faas.invocation.cold_start` (legacy: `faas.coldstart`)
 7. **Set Timeouts Appropriately**: Allow time for export (30s minimum)
-8. **Use Resource Attributes**: `cloud.platform`, `faas.name`, `faas.trigger`
+8. **Use Resource Attributes**: `cloud.platform`, `faas.name`, and the version-appropriate instance ID
 
 ### Client-Side Apps ✅
 
