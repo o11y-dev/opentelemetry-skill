@@ -273,7 +273,7 @@ canonical-component floor remains 0.153.0; these are release-specific migrations
   the scrape endpoint before changing dashboards.
 - Remove `-exporter.prometheusexporter.DisableAddMetricSuffixes` from
   `--feature-gates`: this gate is stable in 0.166 and disabling it causes a
-  startup error. Its removal is planned for 0.167, not 0.166.
+  startup error. The gate is removed in 0.167; see the checks below.
 - The pull-based exporter does not use a sending queue. `sending_queue` is
   deprecated; the opt-in `exporter.prometheus.DisableSendingQueue` gate rejects
   it. Do not use a queue setting as evidence of durable Prometheus delivery.
@@ -283,7 +283,7 @@ See the [tagged Prometheus configuration validator](https://github.com/open-tele
 #### Prometheus selective resource labels (0.160+)
 
 This complete configuration uses the migrated settings and is validated against
-0.160.0, 0.162.0, and 0.166.0. Its allowlist is a starting point: check producer
+0.160.0, 0.162.0, 0.166.0, and 0.167.0. Its allowlist is a starting point: check producer
 identity, resource-to-label mapping, and existing datapoint labels in your fleet.
 
 ```yaml
@@ -324,6 +324,22 @@ correct totals across producer restarts; test emitted/scraped data separately.
 | Elasticsearch exporter | Defaults now retry more transport, bulk HTTP, and document errors with at-least-once semantics; HTTP client timeouts are always retried and that behavior cannot be reverted. Check duplicate handling and backend results. `retry.retry_on_document_status` no longer inherits `retry.retry_on_status`: to retain the previous default status codes, set **both** to `[429]`; if preserving a custom HTTP list, explicitly set the document list too. This does not revert every new retry behavior. |
 | Kafka receiver | Replace removed `partition_processing.max_buffered_batches` with `partition_processing.max_prefetch.batches`. Validate the receiver configuration in the target distribution. |
 | Configuration diagnostics | Review the [configuration-secret guidance](security.md#collector-0166-configuration-secrets) before enabling OpAMP raw-config reporting. |
+
+### Collector 0.167 upgrade checks
+
+Read the released [Core](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.167.0)
+and [Contrib](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.167.0)
+notes alongside earlier upgrade checks. Existing `batch` configurations remain
+valid, with deprecation warnings; the general version floor is unchanged.
+
+| Change | Required review |
+|---|---|
+| Prometheus suffix option removed | Remove `add_metric_suffixes`, which now fails configuration loading, and the removed `exporter.prometheusexporter.DisableAddMetricSuffixes` gate. Use `translation_strategy`; in 0.166 the old setting was ignored, while 0.167 rejects it. |
+| Prometheus identity labels retained | The beta `pkg.prometheus.KeepIdentifyingResourceAttributes` gate preserves `service.name`, `service.namespace`, and `service.instance.id` on `target_info` by default for pull and remote-write export. Inspect emitted label names, joins, and duplicate-series handling before changing queries. |
+| Legacy filter settings and routing gate removed | Replace legacy `spans`, metric `include`/`exclude`/`regexp`, and log `include`/`exclude` filters with OTTL conditions. Remove `connector.routing.defaultErrorModeIgnore`; routing's default `error_mode` remains `ignore`. |
+| `batch` processor deprecated | For exporters that support it, migrate to [exporter-level batching](#inline-exporter-batching-sending_queue-batch); use `queue_batch` when batching must precede another processor or be shared. Check units, flush timing, memory, and persistent-queue behavior before removing the old processor. Do not assume every exporter enables batching by default. |
+| Server TLS CA validation | Server `ca_file`/`ca_pem` without `client_ca_file` now fails validation. Use `client_ca_file` to verify clients, plus server certificate/key settings; exporter/client `ca_file` remains valid. See [TLS examples](security.md#receiver-tls-configuration). |
+| Very old persistent queue format no longer migrates | A queue last written before 0.130 and never migrated can start empty. Drain it or migrate through a compatible version before 0.167; preserving the volume alone does not prove queued data will survive. |
 
 ### `cmd/builder` — New `init` Subcommand (Experimental)
 
@@ -1102,7 +1118,10 @@ Always use `encoding: otlp_proto` (binary OTLP) rather than `otlp_json` for prod
 
 ## Batch Processor: Network Optimization
 
-The `batch` processor is critical for reducing network overhead.
+Batching reduces exporter network overhead. The processor settings below remain
+usable for older pipelines; `batch` is deprecated in 0.167. For that target,
+prefer supported exporter-level batching or `queue_batch`, following the
+[tagged migration guidance](https://github.com/open-telemetry/opentelemetry-collector/blob/v0.167.0/processor/batchprocessor/README.md).
 
 ### Why Batching Matters
 
@@ -1143,9 +1162,12 @@ processors:
 
 ✅ Start with defaults: `timeout: 10s`, `send_batch_size: 1024`
 ✅ Monitor backend response times and adjust
-✅ Always place `batch` near the end of the processor chain
+✅ When retaining the legacy processor, place `batch` after filtering/sampling
 
-> 📋 **Emerging specification — max batch size for push metrics exporters**: The OpenTelemetry specification has an active proposal ([#4852](https://github.com/open-telemetry/opentelemetry-specification/issues/4852)) to introduce a standardized `max_batch_size` configuration at the **metrics exporter** level (OTLP push exporters), independently of the `batch` processor. When stabilized, this will allow backends to enforce per-export request size limits without requiring a shared pipeline-level batch processor. Until then, use `send_batch_max_size` in the `batch` processor or `max_size_items` in the exporter's `sending_queue.batch` (v0.147.0+) to cap request sizes.
+To cap batch sizes, use `send_batch_max_size` for the legacy processor or
+`max_size` with an explicit `sizer` for 0.167 exporterhelper batching, as shown
+below. Item counts are not serialized-byte limits; account for the backend's
+request limit separately.
 
 ---
 
@@ -1274,7 +1296,11 @@ processors:
 
 ### Inline Exporter Batching (`sending_queue: batch:`)
 
-In v0.147.0+, the exporter's `sending_queue` supports an inline `batch` sub-configuration that controls how items are batched before being placed in the queue — separate from the `batch` processor:
+For Collector 0.167 exporters exposing exporterhelper batching, use the
+[tagged queue/batch settings](https://github.com/open-telemetry/opentelemetry-collector/blob/v0.167.0/exporter/exporterhelper/README.md#sending-queue-batch-settings).
+This OTLP exporter fragment uses a queue measured in requests and batches measured
+in items. Define and enable the referenced `file_storage` extension as in the
+[persistent queue example](#the-solution-file_storage-extension).
 
 ```yaml
 exporters:
@@ -1283,14 +1309,16 @@ exporters:
     sending_queue:
       enabled: true
       storage: file_storage
-      queue_size: 5000
+      queue_size: 5000              # incoming requests, the queue's default sizer
       batch:
         flush_timeout: 200ms        # max wait before sending
-        min_size_items: 100         # target batch size (items)
-        max_size_items: 500         # hard limit per send
+        sizer: items
+        min_size: 100               # target batch size
+        max_size: 500               # hard limit per send
 ```
 
-This is useful when you want per-exporter batching behavior without adding a shared `batch` processor (e.g., different backends have different optimal batch sizes).
+Tune each backend separately and remove redundant pipeline batching after
+verification. Do not copy a sending queue into the pull-based Prometheus exporter.
 
 ### Diagnostic Commands
 

@@ -15,6 +15,7 @@ Use this document for version-sensitive guidance that changes more frequently th
 - **Python 1.46 upgrades**: see the [upgrade checks](python-instrumentation.md#python-146-upgrade-checks) for public log APIs, shutdown contracts, metric cardinality limits, and HTTP/configuration defaults. The example baselines remain unchanged.
 - **Collector 0.160 examples**: selective Prometheus `resource_constant_labels` requires v0.160.0; custom builds require Go 1.26. The general canonical-ID floor remains v0.153.0. See the [0.162 upgrade checks](collector.md#collector-0162-upgrade-checks) when crossing that release.
 - **Collector 0.166 upgrades**: legacy Prometheus resource conversion is rejected by default, suffix control moves to `translation_strategy`, and supervisor/Elasticsearch settings need review. See the [0.166 checks](collector.md#collector-0166-upgrade-checks); the documented configuration matrix retains 0.160.0 and 0.162.0 alongside 0.166.0.
+- **Collector 0.167 upgrades**: review [removed configuration/gates, Prometheus identity labels, batching, TLS, and old queue formats](collector.md#collector-0167-upgrade-checks). The validation matrix includes 0.167.0 while retaining the earlier targets.
 - **Python GenAI packages**: migrated to `open-telemetry/opentelemetry-python-genai`; released beta versions and supported libraries are listed in [the Python reference](python-instrumentation.md#python-ai-instrumentation-packages). Do not substitute unreleased skeletons.
 
 ## AI agent telemetry compatibility
