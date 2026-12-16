@@ -12,10 +12,12 @@ on:
       - '.github/upstream-map.yaml'
       - '.github/workflows/upstream-tier*.yml'
       - '.github/workflows/validate.yml'
+      - '.github/workflows/publish.yml'
+      - '.github/workflows/delete-merged-branches.yml'
       - '.claude-plugin/**'
       - '.cursor-plugin/**'
   push:
-    branches: [master, main]
+    branches: [main, release]
     paths:
       - '**/*.md'
       - 'examples/**/*.py'
@@ -26,6 +28,8 @@ on:
       - '.github/upstream-map.yaml'
       - '.github/workflows/upstream-tier*.yml'
       - '.github/workflows/validate.yml'
+      - '.github/workflows/publish.yml'
+      - '.github/workflows/delete-merged-branches.yml'
       - '.claude-plugin/**'
       - '.cursor-plugin/**'
   workflow_dispatch:

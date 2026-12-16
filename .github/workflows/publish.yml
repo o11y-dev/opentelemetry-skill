@@ -1,66 +1,62 @@
 name: Tessl Tile Publish
 
 on:
-  push:
-    branches: [master, main]
-    paths:
-      - 'SKILL.md'
-      - 'tile.json'
-      - 'references/**/*.md'
-      - '.claude-plugin/**'
-      - '.cursor-plugin/**'
-      - '.github/workflows/publish.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tessl-publish
+  cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish tile to Tessl registry
+    name: Publish reviewed release to Tessl registry
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: write
-      pull-requests: write
-    env:
-      TESSL_API_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
 
     steps:
-      - name: Checkout
+      - name: Checkout reviewed release
         uses: actions/checkout@v4
 
-      - name: Publish with automatic patch versioning
-        id: publish
-        if: ${{ env.TESSL_API_TOKEN != '' }}
-        uses: tesslio/patch-version-publish@v1
-        with:
-          token: ${{ env.TESSL_API_TOKEN }}
-
-      - name: Sync skill metadata after successful publish
-        if: ${{ success() && steps.publish.outputs.version != '' }}
-        env:
-          PUBLISHED_VERSION: ${{ steps.publish.outputs.version }}
+      - name: Check release version before upload
         run: |
           python3 <<'PY'
           import json
-          import os
           import re
+          import urllib.request
           from pathlib import Path
+          from urllib.parse import quote
 
-          version = json.loads(Path('tile.json').read_text())['version']
-          if version != os.environ['PUBLISHED_VERSION']:
-              raise SystemExit('Published version does not match tile.json')
-          path = Path('SKILL.md')
-          prefix, frontmatter, body = path.read_text().split('---', 2)
-          frontmatter, count = re.subn(r'(?m)^  version: [^\n]+$', f'  version: {version}', frontmatter)
-          if prefix or count != 1:
-              raise SystemExit('Expected one metadata.version in SKILL.md frontmatter')
-          path.write_text('---'.join((prefix, frontmatter, body)))
+          def version_tuple(value):
+              if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', value):
+                  raise SystemExit(f'Expected a stable semantic version, got {value!r}')
+              return tuple(map(int, value.split('.')))
+
+          tile = json.loads(Path('tile.json').read_text())
+          version = tile['version']
+          candidate = version_tuple(version)
+          frontmatter = Path('SKILL.md').read_text().split('---', 2)[1]
+          if re.findall(r'(?m)^  version: (\S+)$', frontmatter) != [version]:
+              raise SystemExit('SKILL.md metadata.version must match tile.json before publication')
+          url = 'https://api.tessl.io/v1/plugins/' + quote(tile['name'], safe='/')
+          with urllib.request.urlopen(url, timeout=30) as response:
+              latest = json.load(response)['data']['attributes']['latestVersion']
+          if candidate <= version_tuple(latest):
+              raise SystemExit(f'Choose a version newer than published {latest}; {version} will not be uploaded')
+          print(f'Ready to publish reviewed version {version}; registry is at {latest}')
           PY
-          git add SKILL.md
-          if ! git diff --cached --quiet; then
-            git commit -m "Sync skill metadata to $PUBLISHED_VERSION [skip ci]"
-            git push
-          fi
 
-      - name: Skip publish when token is missing
-        if: ${{ env.TESSL_API_TOKEN == '' }}
-        run: echo "TESSL_API_TOKEN is not configured; skipping Tessl tile publish."
+      - name: Set up Tessl CLI
+        uses: tesslio/setup-tessl@33e1c9253e3673f28e1b8949475b250dbd57918e
+
+      - name: Publish reviewed version
+        env:
+          TESSL_TOKEN: ${{ secrets.TESSL_API_TOKEN }}
+        run: |
+          if [ -z "$TESSL_TOKEN" ]; then
+            echo "::error::TESSL_API_TOKEN is not configured."
+            exit 1
+          fi
+          tessl tile publish .
