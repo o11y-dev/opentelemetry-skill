@@ -119,6 +119,15 @@ export OTEL_LOG_RAW_API_BODIES=false
 
 **Managed configuration:** current [Anthropic monitoring documentation](https://code.claude.com/docs/en/monitoring-usage) says repository settings cannot enable export, choose its destination, or enable content capture. Use managed settings, the launch environment, or user settings. Managed generic endpoints/protocols remove conflicting developer per-signal values; set exporter selectors too when signals must be enforced. Destination locking is version-dependent (notably v2.1.217, v2.1.223 and v2.1.251); check the installed release and launcher. Claude does not pass `OTEL_*` variables to Bash, hooks, or MCP subprocesses. Tracing can separately propagate `TRACEPARENT`; this is not exporter configuration inheritance.
 
+**2.1.347 compatibility:** the [released changes](https://github.com/anthropics/claude-code/releases/tag/v2.1.347)
+drop `[1m]` from `gen_ai.request.model` on native `claude_code.llm_request` spans.
+`gen_ai.response.id` is the message ID and is absent on failed requests; do not
+depend on the model suffix or an always-present response ID for correlation.
+It also adds HTTP export retries; verify OTLP delivery after a brief Collector
+outage. The release separately fixes active/background VS Code sessions sending
+usage events after VS Code telemetry is disabled; test that control independently
+of native OTLP exporter settings.
+
 **Cost:** do not classify subscription versus extra-usage billing from auth mode or list-price cost alone. [Upstream #101212](https://github.com/anthropics/claude-code/issues/101212) requests per-request billing classification; its proposed attribute is not a supported field. Validate usage estimates against provider billing separately.
 
 ---
