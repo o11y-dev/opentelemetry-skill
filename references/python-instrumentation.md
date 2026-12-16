@@ -101,6 +101,40 @@ exporter, and instrumentation dependencies when upgrading.
   GenAI package moves and removal of `kafka-python-ng` instrumentation require
   checking the installed package set, not simply bumping the SDK.
 
+## Python 1.46 upgrade checks
+
+The [1.46.0 release](https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.46.0)
+changes these contracts; [1.46.1](https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.46.1)
+fixes its `get_logger` positional-argument regression. Keep the 1.44/1.45
+example baselines separate when upgrading aligned API, SDK, and exporter packages.
+
+- Use `opentelemetry.logs`, `opentelemetry.sdk.logs`, and exporters' public
+  `log_exporter` modules. The `_logs` and `_log_exporter` aliases are deprecated,
+  not removed; private `_logs._internal` imports and `LoggingHandler` are removed.
+  For automatic standard-library log export, install
+  `opentelemetry-instrumentation-logging` and unset the removed
+  `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED` switch.
+- Pass optional `BatchLogRecordProcessor` settings, `LogRecordLimits` arguments,
+  and `LoggerProvider` options after `resource` by keyword. For `get_logger`,
+  check renamed `name`/`version` keywords; 1.46.1 restores optional positional
+  arguments, while the other Logs SDK options remain keyword-only.
+- Custom log processors and exporters must accept
+  `shutdown(timeout_millis=..., **kwargs)`. Honor the remaining shutdown budget,
+  including a zero timeout after the deadline; retaining an old no-argument
+  signature can break graceful termination.
+- Metrics default to **2,000 attribute sets per stream**; excess measurements
+  aggregate into `otel.metric.overflow=true`. Inspect overflow and reduce
+  high-cardinality dimensions before raising limits. A
+  `View(aggregation_cardinality_limit=...)` overrides reader `cardinality_limits`;
+  declarative configuration also exposes these controls.
+- OTLP HTTP/protobuf restores `requests` as its default transport after 1.45's
+  urllib3 default. Recheck proxy variables, custom sessions, certificates, and
+  timeouts when upgrading.
+- Declarative configuration uses schema defaults for omitted batch processor
+  and OTLP exporter endpoint, timeout, and compression fields, instead of
+  falling back to exporter `OTEL_*` variables. Put intended values or explicit
+  environment substitutions in the file and verify active destinations.
+
 ## Python AI instrumentation packages
 
 Python GenAI development now lives in [opentelemetry-python-genai][python-genai].
@@ -203,8 +237,9 @@ def completed(logger):
     logger.emit(LogRecord(event_name="agent.completed", attributes={"success": True}))
 ```
 
-Python 1.44 exposes these log APIs under `_logs`; verify imports when changing the
-pin. The executable example includes complete trace/log providers, OTLP exporters,
+Python 1.44 exposes these log APIs under `_logs`; use the public imports in the
+[1.46 upgrade checks](#python-146-upgrade-checks) when changing the pin.
+The executable example includes complete trace/log providers, OTLP exporters,
 and flushing. Production services should use batch processors, own providers once
 per worker, and flush/shut down during graceful termination. Do not flush every
 request or share an initialized exporter across a pre-fork worker boundary.
