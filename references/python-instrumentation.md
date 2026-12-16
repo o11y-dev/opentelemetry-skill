@@ -105,19 +105,21 @@ exporter, and instrumentation dependencies when upgrading.
 
 Python GenAI development now lives in [opentelemetry-python-genai][python-genai].
 Old contrib `instrumentation-genai` packages are deprecated and receive security
-patches only. Read the destination package's README before replacing a package:
+patches only. Read the destination release's documentation and dependency metadata:
 names, imports, configuration, and emitted attributes can change. Do not install
 old and replacement instrumentors together.
 
-Inventory checked October 12, 2026 against the upstream released-package table;
-these are **beta**, not stability guarantees:
+These are **beta snapshots**, not stability guarantees. Anthropic, Google GenAI,
+and LangChain 1.3b0 rows follow tagged runtime declarations and published package
+metadata; other inventory entries retain the October 12, 2026 snapshot. A
+default-branch README can describe unreleased compatibility.
 
 | Library/framework | Destination package | Released version | Supported library range |
 |---|---|---|---|
 | OpenAI Python | `opentelemetry-instrumentation-genai-openai` | 1.2b0 | `openai >=1.26.0,<4` |
-| Anthropic Python | `opentelemetry-instrumentation-genai-anthropic` | 1.2b0 | `anthropic >=0.51.0,<2` |
-| Google GenAI | `opentelemetry-instrumentation-google-genai` | 1.2b0 | `google-genai >=1.32.0,<3` |
-| LangChain | `opentelemetry-instrumentation-genai-langchain` | 1.2b0 | `langchain >=0.3.21,<2` |
+| Anthropic Python | `opentelemetry-instrumentation-genai-anthropic` | [1.3b0](https://pypi.org/project/opentelemetry-instrumentation-genai-anthropic/1.3b0/) | `anthropic >=0.51.0,<3` |
+| Google GenAI | `opentelemetry-instrumentation-google-genai` | [1.3b0](https://pypi.org/project/opentelemetry-instrumentation-google-genai/1.3b0/) | `google-genai >=1.32.0,<3` |
+| LangChain | `opentelemetry-instrumentation-genai-langchain` | [1.3b0](https://pypi.org/project/opentelemetry-instrumentation-genai-langchain/1.3b0/) | `langchain >=0.3.22,<2` |
 | OpenAI Agents | `opentelemetry-instrumentation-genai-openai-agents` | 1.2b0 | `openai-agents >=0.3.3,<1` |
 | DSPy | `opentelemetry-instrumentation-genai-dspy` | 1.2b0 | `dspy >=3.3.0,<4` |
 | LlamaIndex | `opentelemetry-instrumentation-genai-llama-index` | 1.2b0 | `llama-index-core >=0.14.19,<1`; instrumentation `>=0.4.3,<1`; workflows `>=2.17.1,!=2.24.0,<3` |
