@@ -37,6 +37,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Document sparse exporter-helper failure metrics and expand upstream watcher coverage for GenAI conventions and exporter helpers
 - Align Tessl skill and tile metadata at `0.5.3` for the next published release
 
+### Fixed
+
+- The upstream watcher now reads labels beyond the first 50 and resumes capped issue scans across runs without skipping older candidates.
+
 ## [1.3.0] - 2026-05-08
 
 ### Added

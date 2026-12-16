@@ -110,6 +110,7 @@
   },
   "limits": {
     "release_pages": 100,
-    "issue_pages": 100
+    "issue_pages": 100,
+    "label_pages": 100
   }
 }

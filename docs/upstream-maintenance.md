@@ -20,9 +20,19 @@ considered, including intermediate versions, package-specific tags, edited
 release notes, and prereleases. GitHub's repository issues connection excludes
 pull requests and avoids the Search API's separate quota and 1,000-result limit.
 Minimal release queries omit asset inventories to avoid oversized responses.
-Cursor pagination is bounded by `limits.issue_pages`; release pagination uses
-`limits.release_pages`. Caps and incomplete results remain explicit coverage
-gaps.
+Each run reads up to `limits.issue_pages` issue pages and `limits.release_pages`
+release pages per repository. Issues include the first 50 labels. Follow-up
+requests for more labels share a separate `limits.label_pages` budget across
+all issues in that repository.
+
+When an issue scan reaches its limit, the queue saves the original time window
+and the cursor after the last complete page in the source's coverage record.
+The next run resumes there. A failed issue or label request leaves the affected
+issue page due for retry. If the label budget runs out within a page, the
+queue retains successful label lookups for unchanged issues on that page.
+Candidates and warnings remain visible while the window is incomplete.
+Finishing the window advances the issue checkpoint only
+to its original end, so a newer UTC period can still be due.
 
 The [upstream mapping](../.github/upstream-map.yaml) connects source paths and
 topics to local references. Identifier matches from the reference text improve

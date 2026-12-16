@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { collectRepo, collectIssues, selectRepos, sourceType, sinceFor } from './repo-digest.mjs';
 import { dueFrequencies, parseYaml } from './upstream-config.mjs';
 import { githubClient, listPages, readLimited } from './github-client.mjs';
+import { emptyState, mergeReport, repoCandidates } from './digest-model.mjs';
 
 const now = new Date('2026-12-04T12:00:00Z');
 const release = (tag, overrides = {}) => ({ tag_name: tag, html_url: 'https://github.com/test/repo/releases/tag/' + tag, published_at: now.toISOString(), draft: false, prerelease: false, ...overrides });
@@ -81,6 +82,121 @@ test('pagination failure keeps already collected evidence; retrieval caps stay v
   assert.match(capped.warnings.join(' '), /capped/);
 });
 
+const labels = (nodes, endCursor = null) => ({ nodes, pageInfo: { hasNextPage: !!endCursor, endCursor } });
+const labelPage = (connection) => ({ data: { repository: { issue: { labels: connection } } } });
+const mappings = [{ skill: 'metrics.md', topics: ['prometheus'] }];
+
+test('a topic beyond the first 50 labels routes the issue into the queue', async () => {
+  const first = Array.from({ length: 50 }, (_, i) => ({ name: 'label-' + i }));
+  const node = { ...issueNode(42), title: 'Missing values', labels: labels(first, 'page2') };
+  const requests = [];
+  const row = await collectRepo('test/repo', {}, 'daily', async (_url, { body, readOnly }) => {
+    if (body.query.includes('DigestReleases')) return gql('releases', []);
+    if (body.query.includes('DigestIssues')) return gql('issues', [node]);
+    requests.push([readOnly, body.variables.number, body.variables.after]);
+    return body.variables.after === 'page2' ? labelPage(labels([null, first[0]], 'page3')) : labelPage(labels([{ name: 'prometheus' }]));
+  }, now);
+  assert.equal(row.issues[0].labels.length, 51);
+  assert.deepEqual(requests, [[true, 42, 'page2'], [true, 42, 'page3']]);
+  assert.equal(repoCandidates(row, mappings, {}).length, 1);
+  assert.deepEqual(row.coverage['issues:test/repo'].warnings, []);
+  assert(row.checkpoints['issues:test/repo']);
+});
+
+test('label errors keep partial evidence and retry the affected issue page within a shared budget', async () => {
+  const nodes = [1, 2].map((n) => ({ ...issueNode(n), labels: labels([{ name: 'first' }], 'more') }));
+  const requests = [];
+  const row = await collectRepo('test/repo', { limits: { label_pages: 1 } }, 'daily', async (_url, { body }) => {
+    if (body.query.includes('DigestReleases')) return gql('releases', []);
+    if (body.query.includes('DigestIssues')) return gql('issues', nodes, { more: true, cursor: 'unsafe' });
+    requests.push(body.variables.number);
+    return { ...labelPage(labels([{ name: 'second' }])), errors: [{ type: 'PARTIAL' }] };
+  }, now);
+  assert.deepEqual(requests, [1]);
+  assert.deepEqual(row.issues.map((x) => x.labels.map((l) => l.name)), [['first', 'second'], ['first']]);
+  const coverage = row.coverage['issues:test/repo'];
+  assert.match(coverage.warnings.join(' '), /#1 labels incomplete.*PARTIAL.*#2 labels incomplete.*capped/);
+  assert.equal(coverage.resume.after, null);
+  assert(!coverage.complete);
+  assert(!row.checkpoints['issues:test/repo']);
+});
+
+test('label pagination progresses across runs even when one issue page exceeds the label budget', async () => {
+  const key = 'issues:test/repo';
+  const nodes = [1, 2].map((n) => ({ ...issueNode(n), title: 'Missing values', labels: labels([], 'second') }));
+  const requests = [];
+  let state = emptyState();
+  for (let run = 0; run < 3; run++) {
+    const row = await collectRepo('test/repo', { limits: { label_pages: 1 } }, 'daily', async (_url, { body }) => {
+      if (body.query.includes('DigestReleases')) return gql('releases', []);
+      if (body.query.includes('DigestIssues')) return gql('issues', nodes);
+      const { number, after } = body.variables;
+      requests.push([number, after]);
+      if (number === 1 && after === 'second') return labelPage(labels([{ name: 'prometheus' }], 'third'));
+      return labelPage(labels([{ name: number === 1 ? 'bug' : 'prometheus' }]));
+    }, now, state.checkpoints, state.coverage);
+    state = mergeReport(state, { ...row, candidates: repoCandidates(row, mappings, {}), generated_at: now.toISOString() });
+    assert.equal(requests.length, run + 1);
+    assert.equal(state.coverage[key].complete, run === 2);
+    assert.equal(!!state.checkpoints[key], run === 2);
+  }
+  assert.deepEqual(requests, [[1, 'second'], [1, 'third'], [2, 'second']]);
+  assert.equal(Object.keys(state.items).length, 2);
+  assert.equal(state.coverage[key].resume, undefined);
+});
+
+test('an invalid label cursor is retried from the last usable page', async () => {
+  const key = 'issues:test/repo';
+  const node = { ...issueNode(1), labels: labels([], 'second') };
+  let calls = 0;
+  const scan = (coverage) => collectRepo('test/repo', {}, 'daily', async (_url, { body }) => {
+    if (body.query.includes('DigestReleases')) return gql('releases', []);
+    if (body.query.includes('DigestIssues')) return gql('issues', [node]);
+    return labelPage(++calls === 1 ? { nodes: [], pageInfo: { hasNextPage: true } } : labels([{ name: 'bug' }]));
+  }, now, {}, coverage);
+  const first = await scan();
+  assert.match(first.coverage[key].warnings.join(' '), /cursor missing/);
+  const retry = await scan(first.coverage);
+  assert(retry.coverage[key].complete);
+  assert.equal(calls, 2);
+});
+
+test('a capped issue window resumes at the last good page and commits only its original upper bound', async () => {
+  const key = 'issues:test/repo';
+  const previous = { checked_at: '2026-12-01T12:00:00.000Z' };
+  let state = emptyState();
+  state.checkpoints[key] = previous;
+  const requests = [];
+  const scan = async (day, page) => {
+    const date = new Date(now.getTime() + day * 86400000);
+    const row = await collectRepo('test/repo', { limits: { issue_pages: 1 } }, 'daily', async (_url, { body }) => {
+      if (body.query.includes('DigestReleases')) return gql('releases', []);
+      requests.push([body.variables.since, body.variables.after]);
+      return page;
+    }, date, state.checkpoints, state.coverage);
+    state = mergeReport(state, { ...row, candidates: repoCandidates(row, mappings, {}), generated_at: date.toISOString() });
+  };
+  await scan(0, gql('issues', [issueNode(3)], { more: true, cursor: 'older' }));
+  assert.match(state.coverage[key].warnings.join(' '), /capped/);
+  assert.deepEqual(state.checkpoints[key], previous);
+  await scan(1, gql('issues', [issueNode(2)], { more: true, cursor: 'unsafe', errors: [{ type: 'RATE_LIMITED' }] }));
+  const since = '2026-11-30T12:00:00.000Z';
+  assert.deepEqual(requests, [[since, null], [since, 'older']]);
+  assert.equal(Object.keys(state.items).length, 2);
+  assert.match(state.coverage[key].warnings.join(' '), /capped/);
+  assert.match(state.coverage[key].warnings.join(' '), /RATE_LIMITED/);
+  assert(!state.coverage[key].complete);
+  assert.deepEqual(state.checkpoints[key], previous);
+  await scan(2, gql('issues', [issueNode(2), issueNode(1)]));
+  assert.deepEqual(requests[2], [since, 'older']);
+  assert.equal(Object.keys(state.items).length, 3);
+  assert(state.coverage[key].complete);
+  assert.deepEqual(state.coverage[key].warnings, []);
+  assert.deepEqual(state.checkpoints[key], { checked_at: now.toISOString() });
+  await scan(3, gql('issues', []));
+  assert.deepEqual(requests[3], ['2026-12-03T12:00:00.000Z', null]);
+});
+
 test('cursor pagination exceeds 1,000 issues without a Search API ceiling', async () => {
   let page = 0;
   const result = await collectIssues(async () => {
@@ -130,7 +246,7 @@ test('GitHub retries only reads/explicit GraphQL queries and refuses credential 
 });
 
 test('DateTime normalization handles fractional-second bounds and deleted label nodes', async () => {
-  const result = await collectIssues(async () => gql('issues', [{ ...issueNode(1), updatedAt: '2026-12-04T12:00:00Z', labels: { nodes: [null, { name: 'telemetry' }] } }]), 'test/repo', '2026-12-04T11:00:00.000Z', '2026-12-04T12:00:00.500Z');
+  const result = await collectIssues(async () => gql('issues', [{ ...issueNode(1), updatedAt: '2026-12-04T12:00:00Z', labels: labels([null, { name: 'telemetry' }]) }]), 'test/repo', '2026-12-04T11:00:00.000Z', '2026-12-04T12:00:00.500Z');
   assert(result.complete);
   assert.equal(result.items.length, 1);
   assert.deepEqual(result.items[0].labels, [{ name: 'telemetry' }]);
