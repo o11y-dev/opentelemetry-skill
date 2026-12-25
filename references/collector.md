@@ -931,15 +931,15 @@ Track upstream fix: [otelcol-contrib#46489](https://github.com/open-telemetry/op
 
 Upgrading to **bbolt v1.4.3** does **not** relax the mmap/flock filesystem requirements above. Keep using local block-backed volumes (ext4/xfs, EBS, PD, Managed Disk) and avoid NFS/EFS/SMB/CephFS for `file_storage`, even on the latest bbolt release.
 
-#### bbolt Security Advisory Watch (GO-2026-4923 / CVE-2026-33817)
+#### bbolt Advisory Status: Withdrawn (GO-2026-4923 / CVE-2026-33817)
 
-The bbolt maintainers are tracking a security fix release request in [bbolt#1187](https://github.com/etcd-io/bbolt/issues/1187). Until a patched bbolt line is published and adopted by the collector distribution you run:
+This advisory was withdrawn on 2026-04-08 as a false positive, and the bbolt maintainers closed [bbolt#1187](https://github.com/etcd-io/bbolt/issues/1187) as an invalid CVE. No security patch is required solely in response to this withdrawn advisory. Assess other bbolt advisories independently and maintain the following security practices:
 
 - Keep collectors and node OS images on the latest patched builds from your vendor
 - Restrict `file_storage` directory permissions to the collector user (`0700`) and avoid hostPath sharing
 - Keep regular backups/snapshots for stateful collector volumes so corruption or compromise is recoverable
 
-When the upstream patch lands, prefer collector builds that vendor the fixed bbolt version and remove temporary exception handling only after validation in staging.
+Review any temporary exception or mitigation introduced solely for this advisory. After confirming the vulnerability feed reflects the withdrawal and validating in staging, retire only the controls that are no longer necessary. Retain all unrelated security mitigations.
 
 ---
 
